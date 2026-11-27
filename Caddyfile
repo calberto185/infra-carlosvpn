@@ -1,0 +1,21 @@
+vpn.carlosvm.me {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	# Agregador de suscripción, catálogo de idiomas y salud
+	@api path /s/* /i18n/* /health /api/*
+	handle @api {
+		reverse_proxy backend:3000
+	}
+
+	# Frontend (cuando exista): reverse_proxy frontend:80
+	handle {
+		respond "Carlos VPN" 200
+	}
+}

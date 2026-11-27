@@ -1,0 +1,70 @@
+# Carlos VPN — servicios en un solo VPS (94.237.115.71). Directorio en el VPS: /opt/carlosvpn
+name: carlosvpn
+
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [backend]
+    networks: [edge, internal]
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?define MONGO_ROOT_PASSWORD en .env}
+    volumes: [mongo_data:/data/db]
+    networks: [internal]            # sin puertos publicados
+    mem_limit: 1g
+
+  backend:                          # incluye el agregador /s/<token>
+    image: ghcr.io/calberto185/backend-carlosvpn:${BACKEND_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      PORT: "3000"
+      PUBLIC_BASE_URL: https://vpn.carlosvm.me
+      MONGO_URI: mongodb://root:${MONGO_ROOT_PASSWORD}@mongo:27017/?authSource=admin
+      MONGO_DB: carlosvpn
+      ENCRYPTION_KEY: ${ENCRYPTION_KEY:?define ENCRYPTION_KEY en .env}
+      DEFAULT_LOCALE: es
+      SUPPORT_URL: ${SUPPORT_URL:-}
+    depends_on: [mongo]
+    expose: ["3000"]
+    networks: [internal]
+    mem_limit: 512m
+
+  # --- Se activan cuando existan (cada repo despliega solo su servicio) ---
+  # frontend:
+  #   image: ghcr.io/calberto185/frontend-carlosvpn:${FRONTEND_TAG:-latest}
+  #   restart: unless-stopped
+  #   expose: ["80"]
+  #   networks: [internal]
+  #   mem_limit: 128m
+  # bot-telegram:
+  #   image: ghcr.io/calberto185/bot-telegram-carlosvpn:${BOT_TG_TAG:-latest}
+  #   restart: unless-stopped
+  #   environment: { TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN}", API_URL: "http://backend:3000" }
+  #   networks: [internal]
+  #   mem_limit: 256m
+  # bot-whatsapp:
+  #   image: ghcr.io/calberto185/bot-whatsapp-carlosvpn:${BOT_WA_TAG:-latest}
+  #   restart: unless-stopped
+  #   volumes: [wa_session:/app/session]
+  #   networks: [internal]
+  #   mem_limit: 512m
+
+networks:
+  edge: {}
+  internal: {}
+
+volumes:
+  mongo_data: {}
+  caddy_data: {}
+  caddy_config: {}
+  # wa_session: {}
