@@ -18,9 +18,9 @@ Un solo VPS con Docker: Caddy (TLS), MongoDB y el backend (que incluye el agrega
    ```
 4. **Subir la configuración (como usuario deploy):**
    ```
-   scp -i ~/.ssh/carlosvpn_deploy infra/docker-compose.yml infra/Caddyfile infra/backup.sh infra/.env.example deploy@94.237.115.71:/opt/carlosvpn/
+   scp -i ~/.ssh/carlosvpn_deploy infra/docker-compose.yml infra/Caddyfile infra/backup.sh infra/restore.sh infra/backup-lib.sh infra/.env.example deploy@94.237.115.71:/opt/carlosvpn/
    ssh -i ~/.ssh/carlosvpn_deploy deploy@94.237.115.71
-   cd /opt/carlosvpn && mv .env.example .env && chmod 600 .env && chmod +x backup.sh
+   cd /opt/carlosvpn && mv .env.example .env && chmod 600 .env && chmod +x backup.sh restore.sh
    # rellena .env: MONGO_ROOT_PASSWORD (openssl rand -hex 24) y ENCRYPTION_KEY (openssl rand -hex 32)
    ```
    Guarda `ENCRYPTION_KEY` en un lugar seguro: sin ella no se pueden descifrar los tokens de los paneles.
@@ -28,15 +28,35 @@ Un solo VPS con Docker: Caddy (TLS), MongoDB y el backend (que incluye el agrega
    - Settings → Secrets and variables → Actions: `VPS_HOST` = `94.237.115.71`, `VPS_USER` = `deploy`, `VPS_SSH_KEY` = contenido de la llave privada.
    - Settings → Actions → General → Workflow permissions: activar "Allow GitHub Actions to create and approve pull requests".
 6. **Rama prod-VPN (una vez):** `git push origin master:prod-VPN`
-7. **Subir los workflows:** copia `.github/workflows/` al repo, `git add`, `git commit`, `git push`. El push a master abre un PR `master → prod-VPN`. Al hacer merge se ejecutan pruebas, se construye la imagen en GHCR y se despliega.
+7. **Workflows:** la lógica vive aquí, en `.github/workflows/` de este repo (reutilizable). Cada repo solo copia una plantilla de `templates/` (ver "Checklist para un repo nuevo"). El push a master abre un PR `master → prod-VPN`. Al hacer merge se ejecutan pruebas, se construye la imagen en GHCR y se despliega.
 8. **Comprobar:** `https://vpn.carlosvm.me/health` debe responder `{"ok":true,...}`.
 
 ## Probar la alcanzabilidad desde Rusia
 Esta IP es del rango 94.237.x.x, el mismo donde cayeron nodos anteriores. Antes de dar enlaces a clientes, prueba TCP 443 (no ping) desde nodos rusos en check-host.net y abre `/health` con `curl`. Si se bloquea, el agregador es un contenedor independiente y se puede mover a otro VPS o dominio.
 
+## Checklist para un repo nuevo (frontend, bot Telegram, bot WhatsApp)
+1. Crear el repo en GitHub con ramas `master` y `prod-VPN` (`git push origin master:prod-VPN`).
+2. Settings → Secrets and variables → Actions: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY` (mismos valores que el backend).
+3. Settings → Actions → General → Workflow permissions → activar **Allow GitHub Actions to create and approve pull requests** y pulsar Save.
+4. Copiar `templates/promote.yml` a `.github/workflows/promote.yml`, y crear `deploy.yml` a partir de `templates/deploy-backend.yml` cambiando `service`, `tag_var` y `health_url` (y `test_command` si no usa `npm test`).
+5. Descomentar el servicio en `docker-compose.yml` de este repo y copiar el compose al VPS.
+6. Primer push a master → PR → merge → despliegue.
+
+Este repo (`infra-carlosvpn`) debe permitir que los demás lo usen: Settings → Actions → General → **Access** → "Accessible from repositories owned by calberto185". Los repos llaman a los workflows con la etiqueta `@v1`; al cambiarlos se publica una versión nueva (`v1` se mueve solo para cambios compatibles).
+
+## Copia de seguridad en Cloudflare R2
+Cada noche (03:15) `backup.sh` hace un volcado de MongoDB, lo guarda 7 días en el VPS, lo **cifra con `BACKUP_PASSPHRASE`**, lo sube a R2 (30 días) y comprueba que el tamaño coincide. Si faltan las variables `R2_*`, la copia local se hace igual y el log avisa de que no hay copia externa.
+
+Configuración (una vez):
+1. Cloudflare → R2 → crear bucket `carlosvpn-backups` (privado).
+2. R2 → Manage API tokens → crear token con permiso **Object Read & Write** limitado a ese bucket. Anota Account ID, Access Key ID y Secret.
+3. Rellenar en `/opt/carlosvpn/.env`: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `BACKUP_PASSPHRASE` (`openssl rand -base64 32`, guardada también en un gestor de contraseñas).
+4. Probar: `cd /opt/carlosvpn && ./backup.sh` → debe decir `OK R2 ...`.
+5. **Probar la restauración antes de necesitarla:** `./restore.sh latest-r2` descarga, descifra y valida sin tocar nada. `./restore.sh latest-r2 --yes` reemplaza los datos actuales.
+
 ## Mantenimiento
-- Copia de MongoDB: diaria a las 03:15 en `/opt/carlosvpn/backups` (7 días). **Falta enviarla fuera del VPS.**
+- Copia de MongoDB: ver la sección de R2. Log: `/opt/carlosvpn/backups/backup.log`.
+- Cambios de `docker-compose.yml`, `Caddyfile` o scripts: el despliegue automático solo actualiza la imagen del servicio; esos archivos se copian al VPS a mano (`install -m 644 -o deploy -g deploy docker-compose.yml /opt/carlosvpn/`) y se aplican con `docker compose up -d`.
 - Revertir una versión: `BACKEND_TAG=<sha-anterior> docker compose up -d backend`.
 - Logs: `docker compose logs -f backend`.
 - Docker publica puertos sin pasar por ufw; por eso solo Caddy publica puertos (80 y 443).
-# infra-carlosvpn

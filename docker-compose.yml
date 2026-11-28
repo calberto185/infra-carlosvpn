@@ -34,6 +34,7 @@ services:
       ENCRYPTION_KEY: ${ENCRYPTION_KEY:?define ENCRYPTION_KEY en .env}
       DEFAULT_LOCALE: es
       SUPPORT_URL: ${SUPPORT_URL:-}
+      PROFILE_WEB_URL: ${PROFILE_WEB_URL:-}
     depends_on: [mongo]
     expose: ["3000"]
     networks: [internal]

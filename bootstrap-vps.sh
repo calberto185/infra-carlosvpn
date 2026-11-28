@@ -39,8 +39,8 @@ CRON
 
 echo
 echo "LISTO. Siguientes pasos:"
-echo " 1. Copia docker-compose.yml, Caddyfile, backup.sh y .env a $DIR (como usuario deploy)."
-echo " 2. chmod +x $DIR/backup.sh  y rellena $DIR/.env (ver .env.example)."
+echo " 1. Copia docker-compose.yml, Caddyfile, backup.sh, restore.sh, backup-lib.sh y .env a $DIR (como usuario deploy)."
+echo " 2. chmod +x $DIR/backup.sh $DIR/restore.sh  y rellena $DIR/.env (ver .env.example)."
 echo " 3. DNS: registro A  vpn.carlosvm.me -> $(curl -s https://api.ipify.org || echo esta-IP)"
 echo " 4. Prueba la llave:  ssh deploy@$(curl -s https://api.ipify.org || echo IP)"
 echo " Recomendado después: mover SSH a un puerto alto y desactivar contraseñas (hazlo tú, para no quedarte fuera)."

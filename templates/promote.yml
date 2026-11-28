@@ -1,0 +1,11 @@
+# Copia este archivo a .github/workflows/promote.yml de cada repo (backend, frontend, bots). No lleva lógica propia.
+name: Promover master a prod-VPN
+on:
+  push:
+    branches: [master]
+permissions:
+  contents: read
+  pull-requests: write
+jobs:
+  promote:
+    uses: calberto185/infra-carlosvpn/.github/workflows/promote.yml@v1
