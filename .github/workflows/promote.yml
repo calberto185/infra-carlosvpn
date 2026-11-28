@@ -1,22 +1,20 @@
-name: Promover master a prod-VPN
+name: Promover master a prod-VPN (reutilizable)
 
-# Cada push a master abre (si no existe ya) un Pull Request master -> prod-VPN.
-# Al hacer merge de ese PR se ejecuta deploy.yml.
+# Workflow reutilizable. Cada repo lo llama desde su propio promote.yml (ver templates/).
+# Abre, si no existe ya, un Pull Request master -> prod-VPN.
 on:
-  push:
-    branches: [master]
+  workflow_call:
 
 permissions:
   contents: read
   pull-requests: write
 
-concurrency:
-  group: promote
-  cancel-in-progress: false
-
 jobs:
   promote:
     runs-on: ubuntu-latest
+    concurrency:
+      group: promote-${{ github.repository }}
+      cancel-in-progress: false
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -27,7 +25,7 @@ jobs:
       - name: Abrir PR a prod-VPN
         run: |
           if ! git ls-remote --exit-code --heads origin prod-VPN >/dev/null 2>&1; then
-            echo "::error::No existe la rama prod-VPN. Créala una vez desde master (ver README) y repite."
+            echo "::error::No existe la rama prod-VPN. Créala una vez desde master (git push origin master:prod-VPN) y repite."
             exit 1
           fi
           if git diff --quiet origin/prod-VPN origin/master; then
@@ -38,6 +36,9 @@ jobs:
             echo "Ya hay un PR abierto; se actualiza solo con este push."; exit 0
           fi
           MSG=$(git log -1 --format=%s)
-          gh pr create --base prod-VPN --head master \
-            --title "Release: $MSG" \
-            --body "Promoción automática de master a prod-VPN. Al hacer merge se prueba, se construye la imagen y se despliega en el VPS."
+          if ! gh pr create --base prod-VPN --head master \
+              --title "Release: $MSG" \
+              --body "Promoción automática de master a prod-VPN. Al hacer merge se prueba, se construye la imagen y se despliega en el VPS." ; then
+            echo "::error::No se pudo crear el PR. Activa Settings > Actions > General > Workflow permissions > 'Allow GitHub Actions to create and approve pull requests'."
+            exit 1
+          fi

@@ -1,37 +1,76 @@
-name: Desplegar backend en el VPS
+name: Desplegar servicio en el VPS (reutilizable)
 
-# Se ejecuta al hacer merge a prod-VPN (o a mano desde la pestaña Actions).
+# Workflow reutilizable para backend, frontend y bots. Cada repo lo llama desde su deploy.yml (ver templates/).
+# Pasos: pruebas -> imagen en GHCR -> despliegue por SSH -> comprobación de salud con reintentos.
 on:
-  push:
-    branches: [prod-VPN]
-  workflow_dispatch:
+  workflow_call:
+    inputs:
+      service:
+        description: Nombre del servicio en docker-compose.yml (p. ej. backend, frontend, bot-telegram)
+        type: string
+        required: true
+      tag_var:
+        description: Variable de etiqueta de imagen que usa el compose (p. ej. BACKEND_TAG)
+        type: string
+        required: true
+      health_url:
+        description: URL que debe responder 200 tras el despliegue (vacío = no comprobar)
+        type: string
+        default: ""
+      test_command:
+        description: Comando de pruebas (vacío = sin pruebas)
+        type: string
+        default: "npm test"
+      node_version:
+        type: string
+        default: "22"
+      deploy_dir:
+        type: string
+        default: /opt/carlosvpn
+    secrets:
+      VPS_HOST: { required: true }
+      VPS_USER: { required: true }
+      VPS_SSH_KEY: { required: true }
 
 permissions:
   contents: read
   packages: write
 
-concurrency:
-  group: deploy-backend
-  cancel-in-progress: false
-
-env:
-  IMAGE: ghcr.io/${{ github.repository }}
-
 jobs:
   test:
+    if: ${{ inputs.test_command != '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: "${{ inputs.node_version }}", cache: npm }
       - run: npm ci
-      - run: npm test
+      - run: ${{ inputs.test_command }}
 
   deploy:
-    needs: test
+    needs: [test]
+    # Corre aunque "test" se omita, pero no si falló.
+    if: ${{ always() && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-${{ github.repository }}
+      cancel-in-progress: false
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
+
+      - name: Verificar secretos
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          faltan=0
+          for v in VPS_HOST VPS_USER VPS_SSH_KEY; do
+            if [ -z "${!v}" ]; then echo "::error::Falta el secreto $v (Settings > Secrets and variables > Actions)"; faltan=1; fi
+          done
+          exit $faltan
 
       - uses: docker/login-action@v3
         with:
@@ -55,23 +94,30 @@ jobs:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ACTOR: ${{ github.actor }}
           SHA: ${{ github.sha }}
+          SERVICE: ${{ inputs.service }}
+          TAG_VAR: ${{ inputs.tag_var }}
+          DIR: ${{ inputs.deploy_dir }}
         run: |
+          set -euo pipefail
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+          ssh-keygen -y -f ~/.ssh/deploy_key >/dev/null || { echo "::error::VPS_SSH_KEY no es una llave privada válida (copia el archivo completo, con las líneas BEGIN y END)"; exit 1; }
           # El token viaja por stdin, no por la línea de comandos.
-          printf '%s' "$TOKEN" | ssh -i ~/.ssh/deploy_key "$USER_SSH@$HOST" \
+          printf '%s' "$TOKEN" | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$USER_SSH@$HOST" \
             "docker login ghcr.io -u '$ACTOR' --password-stdin >/dev/null && \
-             cd /opt/carlosvpn && \
-             export BACKEND_TAG='$SHA' && \
-             docker compose pull backend && \
-             docker compose up -d backend caddy && \
+             cd '$DIR' && \
+             export $TAG_VAR='$SHA' && \
+             docker compose pull '$SERVICE' && \
+             docker compose up -d --remove-orphans '$SERVICE' caddy && \
              docker image prune -f >/dev/null"
 
       - name: Comprobar que responde
+        if: ${{ inputs.health_url != '' }}
+        env:
+          URL: ${{ inputs.health_url }}
         run: |
-          for i in $(seq 1 15); do
-            if curl -fsS --max-time 5 https://vpn.carlosvm.me/health; then echo; exit 0; fi
+          for i in $(seq 1 20); do
+            if curl -fsS --max-time 5 "$URL"; then echo; exit 0; fi
             sleep 4
           done
-          echo "::error::https://vpn.carlosvm.me/health no responde tras el despliegue"; exit 1
+          echo "::error::$URL no responde tras el despliegue"; exit 1
