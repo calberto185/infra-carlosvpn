@@ -1,0 +1,18 @@
+# .github/workflows/deploy.yml del repo frontend-carlosvpn
+name: Desplegar frontend en el VPS
+on:
+  push:
+    branches: [prod-VPN]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  deploy:
+    uses: calberto185/infra-carlosvpn/.github/workflows/deploy-service.yml@v1
+    with:
+      service: frontend
+      tag_var: FRONTEND_TAG
+      health_url: https://panelvpn.carlosvm.me/
+      test_command: ""
+    secrets: inherit

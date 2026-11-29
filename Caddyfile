@@ -14,8 +14,29 @@ vpn.carlosvm.me {
 		reverse_proxy backend:3000
 	}
 
-	# Frontend (cuando exista): reverse_proxy frontend:80
 	handle {
 		respond "Carlos VPN" 200
+	}
+}
+
+# Panel de administración (Angular). /api/* va al backend en el mismo dominio: sin CORS y la cookie de sesión es del propio panel.
+panelvpn.carlosvm.me {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy backend:3000
+	}
+
+	handle {
+		reverse_proxy frontend:8080
 	}
 }

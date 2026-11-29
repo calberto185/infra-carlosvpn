@@ -40,13 +40,14 @@ services:
     networks: [internal]
     mem_limit: 512m
 
+  frontend:                         # panel de administración -> https://panelvpn.carlosvm.me
+    image: ghcr.io/calberto185/frontend-carlosvpn:${FRONTEND_TAG:-latest}
+    restart: unless-stopped
+    expose: ["8080"]
+    networks: [internal]
+    mem_limit: 128m
+
   # --- Se activan cuando existan (cada repo despliega solo su servicio) ---
-  # frontend:
-  #   image: ghcr.io/calberto185/frontend-carlosvpn:${FRONTEND_TAG:-latest}
-  #   restart: unless-stopped
-  #   expose: ["80"]
-  #   networks: [internal]
-  #   mem_limit: 128m
   # bot-telegram:
   #   image: ghcr.io/calberto185/bot-telegram-carlosvpn:${BOT_TG_TAG:-latest}
   #   restart: unless-stopped
