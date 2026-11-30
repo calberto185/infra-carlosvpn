@@ -35,6 +35,12 @@ services:
       DEFAULT_LOCALE: es
       SUPPORT_URL: ${SUPPORT_URL:-}
       PROFILE_WEB_URL: ${PROFILE_WEB_URL:-}
+      # Pagos (todo opcional: sin la clave, esa pasarela simplemente no se ofrece)
+      BOT_API_KEY: ${BOT_API_KEY:-}
+      NOWPAYMENTS_API_KEY: ${NOWPAYMENTS_API_KEY:-}
+      NOWPAYMENTS_IPN_SECRET: ${NOWPAYMENTS_IPN_SECRET:-}
+      CRYPTOBOT_API_TOKEN: ${CRYPTOBOT_API_TOKEN:-}
+      PAYMENT_HOLD_HOURS: ${PAYMENT_HOLD_HOURS:-24}
     depends_on: [mongo]
     expose: ["3000"]
     networks: [internal]
