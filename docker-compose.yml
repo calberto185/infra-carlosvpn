@@ -57,6 +57,22 @@ services:
     networks: [internal]
     mem_limit: 512m
 
+  bot-telegram:                     # misma imagen que el backend, otro comando. Se activa con COMPOSE_PROFILES=telegram en .env
+    profiles: ["telegram"]
+    image: ghcr.io/calberto185/backend-carlosvpn:${BACKEND_TAG:-latest}
+    command: ["node", "src/bots/telegram/index.js"]
+    restart: unless-stopped
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
+      BOT_API_KEY: ${BOT_API_KEY:-}
+      BACKEND_URL: http://backend:3000
+      SUPPORT_URL: ${SUPPORT_URL:-}
+      DEFAULT_LOCALE: es
+    depends_on: [backend]
+    networks: [internal]
+    mem_limit: 128m
+
   frontend:                         # panel de administración -> https://panelvpn.carlosvm.me
     image: ghcr.io/calberto185/frontend-carlosvpn:${FRONTEND_TAG:-latest}
     restart: unless-stopped
@@ -65,12 +81,6 @@ services:
     mem_limit: 128m
 
   # --- Se activan cuando existan (cada repo despliega solo su servicio) ---
-  # bot-telegram:
-  #   image: ghcr.io/calberto185/bot-telegram-carlosvpn:${BOT_TG_TAG:-latest}
-  #   restart: unless-stopped
-  #   environment: { TELEGRAM_BOT_TOKEN: "${TELEGRAM_BOT_TOKEN}", API_URL: "http://backend:3000" }
-  #   networks: [internal]
-  #   mem_limit: 256m
   # bot-whatsapp:
   #   image: ghcr.io/calberto185/bot-whatsapp-carlosvpn:${BOT_WA_TAG:-latest}
   #   restart: unless-stopped
