@@ -40,6 +40,17 @@ services:
       NOWPAYMENTS_API_KEY: ${NOWPAYMENTS_API_KEY:-}
       NOWPAYMENTS_IPN_SECRET: ${NOWPAYMENTS_IPN_SECRET:-}
       CRYPTOBOT_API_TOKEN: ${CRYPTOBOT_API_TOKEN:-}
+      # Ciclo de vida y avisos de vencimiento
+      GRACE_DAYS: ${GRACE_DAYS:-3}
+      NOTIFY_DAYS: ${NOTIFY_DAYS:-3,2,1,-1,-2,-3}
+      LIFECYCLE_INTERVAL_MIN: ${LIFECYCLE_INTERVAL_MIN:-60}
+      RENEW_URL: ${RENEW_URL:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       PAYMENT_HOLD_HOURS: ${PAYMENT_HOLD_HOURS:-24}
     depends_on: [mongo]
     expose: ["3000"]
