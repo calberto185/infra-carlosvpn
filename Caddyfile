@@ -1,4 +1,5 @@
-vpn.carlosvm.me {
+# FALLBACK_SUB_DOMAIN (en .env): dominios extra del agregador, separados por espacio (respaldo de Happ y reserva). Vacío = solo vpn.carlosvm.me.
+vpn.carlosvm.me {$FALLBACK_SUB_DOMAIN} {
 	encode zstd gzip
 
 	header {

@@ -1,0 +1,109 @@
+{
+  "version": "1",
+  "rules": [
+    {
+      "name": "Browser Subscription",
+      "description": "System critical: do not delete or disable this rule.",
+      "enabled": true,
+      "operator": "AND",
+      "conditions": [
+        {
+          "headerName": "accept",
+          "operator": "CONTAINS",
+          "value": "text/html",
+          "caseSensitive": true
+        }
+      ],
+      "responseType": "BROWSER"
+    },
+    {
+      "name": "Happ e INCY: JSON completo",
+      "description": "Carlos VPN: Xray JSON con ruteo (lo ruso directo) y servidor Auto",
+      "enabled": true,
+      "operator": "OR",
+      "conditions": [
+        {
+          "headerName": "user-agent",
+          "operator": "CONTAINS",
+          "value": "happ",
+          "caseSensitive": false
+        },
+        {
+          "headerName": "user-agent",
+          "operator": "CONTAINS",
+          "value": "incy",
+          "caseSensitive": false
+        }
+      ],
+      "responseType": "XRAY_JSON"
+    },
+    {
+      "name": "Mihomo Clients",
+      "description": "FlClashX y clientes Mihomo: plantilla con ruteo y grupo AUTO",
+      "enabled": true,
+      "operator": "AND",
+      "conditions": [
+        {
+          "headerName": "user-agent",
+          "operator": "REGEX",
+          "value": "^(?:flclash|flowvy|rabbit|murge|mihomo|prizrak-box|koala-clash|clash(?:-verge|-nyanpasu|x meta|[-.]?meta))",
+          "caseSensitive": false
+        }
+      ],
+      "responseType": "MIHOMO"
+    },
+    {
+      "name": "Stash (iOS, macOS)",
+      "description": "",
+      "enabled": true,
+      "operator": "AND",
+      "conditions": [
+        {
+          "headerName": "user-agent",
+          "operator": "REGEX",
+          "value": "^stash",
+          "caseSensitive": false
+        }
+      ],
+      "responseType": "STASH"
+    },
+    {
+      "name": "Sing-box clients",
+      "description": "",
+      "enabled": true,
+      "operator": "AND",
+      "conditions": [
+        {
+          "headerName": "user-agent",
+          "operator": "REGEX",
+          "value": "^(?:sfa|sfi|sfm|sft|karing|singbox|hiddify)",
+          "caseSensitive": false
+        }
+      ],
+      "responseType": "SINGBOX"
+    },
+    {
+      "name": "Clash Core Clients",
+      "description": "",
+      "enabled": true,
+      "operator": "AND",
+      "conditions": [
+        {
+          "headerName": "user-agent",
+          "operator": "REGEX",
+          "value": "^clash",
+          "caseSensitive": false
+        }
+      ],
+      "responseType": "CLASH"
+    },
+    {
+      "name": "Fallback Base64",
+      "description": "System critical: do not delete or disable this rule.",
+      "enabled": true,
+      "operator": "AND",
+      "conditions": [],
+      "responseType": "XRAY_BASE64"
+    }
+  ]
+}

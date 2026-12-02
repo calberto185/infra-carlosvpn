@@ -1,0 +1,50 @@
+# Remnawave — plantillas de suscripción con ruteo
+
+Objetivo: que el cliente mande **lo ruso directo** (las apps rusas no ven la IP de nuestros nodos), **lo bloqueado en Rusia por el VPN**, y que pueda **cambiar solo de nodo** cuando uno cae. Es lo mismo que hace Panda VPN con su suscripción JSON.
+
+Listas de dominios e IPs: **RoscomVPN** (`github.com/hydraponique/roscomvpn-geosite` y `roscomvpn-geoip`). Se actualizan solas. Etiquetas usadas: `category-ru`, `whitelist`, `category-geoblock-ru`, `youtube`, `telegram`, `google-play`, `github`, `geoip:direct`, entre otras.
+
+| Archivo | Tipo en Remnawave | Para quién |
+|---|---|---|
+| `plantillas/xray-json-por-servidor.json` | XRAY_JSON (plantilla por defecto) | Happ, INCY: cada servidor de la lista |
+| `plantillas/xray-json-auto.json` | XRAY_JSON (asignada a un host virtual "⚡ Auto") | Happ, INCY: un servidor que elige el más rápido y cambia si uno cae |
+| `plantillas/mihomo.yaml` | MIHOMO (plantilla por defecto) | FlClashX y clientes Mihomo (grupo `VPN` con `AUTO`) |
+| `reglas/reglas-respuesta.json` | Response Rules | Happ/INCY → JSON, Mihomo → YAML, resto como antes |
+
+El perfil de ruteo que Happ necesita (archivos geo + DNS) lo envía el **backend** en la cabecera `routing` (`backend-carlosvpn/src/aggregator/happ-routing.json`). Sin esa cabecera, Happ no tendría las listas `geosite:category-ru` y el JSON fallaría al cargar.
+
+## Qué va por dónde
+
+1. IPs y dominios privados → directo.
+2. Publicidad (`category-ads`, `win-spy`) → bloqueado.
+3. QUIC (UDP 443) → bloqueado: los navegadores pasan a TCP, que va mejor por Reality.
+4. Bloqueado o geobloqueado en Rusia (`category-geoblock-ru`, YouTube, Telegram, Google Play, GitHub, DeepMind, anuncios de Twitch) → VPN.
+5. Ruso (`category-ru`, `whitelist`, `geoip:direct`) y servicios pesados (Apple, Microsoft, Steam, juegos, Twitch, torrents) → directo.
+6. Todo lo demás → VPN.
+
+DNS: los dominios rusos se resuelven con Yandex (77.88.8.8) en directo; el resto con Google (8.8.8.8) por el túnel.
+
+## Aplicar en el panel (una vez)
+
+1. **Templates → XRAY_JSON:** crear `CarlosVPN por servidor` con `xray-json-por-servidor.json` y marcarla por defecto.
+2. **Templates → XRAY_JSON:** crear `CarlosVPN Auto` con `xray-json-auto.json`.
+3. **Templates → MIHOMO:** crear `CarlosVPN Mihomo` con `mihomo.yaml` y marcarla por defecto.
+4. **Hosts:**
+   - En cada host que deba entrar al balanceador, poner **Tag = `POOL`** (pestaña Advanced). Recomendado: los VLESS Reality (raw y XHTTP) de los nodos sanos. Los hosts siguen visibles como servidores normales.
+   - Crear un host nuevo **"⚡ Auto"** (cualquier inbound activo de un nodo, por ejemplo el VLESS Reality de Germany-07), con Tag distinto (por ejemplo `AUTO`), **visible y activo**, y en Advanced → *Xray JSON Template* elegir `CarlosVPN Auto`.
+   - Todos los inbounds del pool deben estar en el squad de los usuarios (si no, Remnawave los salta).
+5. **Response Rules:** reemplazar por `reglas/reglas-respuesta.json` (conserva las dos reglas "System critical").
+6. **Backend:** desplegar la versión con la cabecera `routing` y `SUB_UPDATE_INTERVAL_HOURS=1`.
+
+## Comprobar
+
+- Pedir la suscripción con `curl -s -A "Happ/3.0" https://vpn.carlosvm.me/s/<token> | head -c 400` → debe ser un JSON (`[...]`), y `curl -sI -A "Happ/3.0" ...` debe mostrar `routing: happ://routing/onadd/...`.
+- Happ: Settings → Routing debe mostrar el perfil **Carlos VPN** con geosite/geoip de RoscomVPN, como en Panda.
+- FlClashX: deben aparecer los grupos `VPN` y `AUTO`.
+- Con el VPN encendido, `2ip.ru` (ruso) debe mostrar la IP real del cliente y `ifconfig.me` la IP del nodo.
+
+## Notas
+
+- El host "⚡ Auto" mide la latencia de los nodos del pool cada 5 minutos (3 muestras, `gstatic.com/generate_204`). Si todos fallan, usa el primero del pool.
+- Las plantillas se validaron con Xray 26.11.9 y Mihomo 1.19.34 (`-test`). También se comprobó con Xray qué destinos salen directo y cuáles por el VPN. Un dominio ruso que no esté en las listas sale directo por su IP (`geoip:direct`) cuando el DNS lo resuelve.
+- Cambiar las listas: editar las tres plantillas y `happ-routing.json` del backend a la vez, para que todos los clientes se comporten igual.

@@ -1,0 +1,182 @@
+{
+  "remnawave": {
+    "addVirtualHostAsOutbound": false,
+    "injectHosts": [
+      {
+        "selector": {
+          "type": "tagRegex",
+          "pattern": "^POOL$"
+        },
+        "selectFrom": "ALL",
+        "tagPrefix": "proxy"
+      }
+    ]
+  },
+  "log": {
+    "loglevel": "warning"
+  },
+  "dns": {
+    "servers": [
+      "https://8.8.8.8/dns-query",
+      {
+        "address": "https+local://77.88.8.8/dns-query",
+        "domains": [
+          "geosite:category-ru",
+          "geosite:whitelist"
+        ],
+        "skipFallback": true
+      }
+    ],
+    "queryStrategy": "UseIPv4"
+  },
+  "burstObservatory": {
+    "subjectSelector": [
+      "proxy"
+    ],
+    "pingConfig": {
+      "destination": "https://www.gstatic.com/generate_204",
+      "connectivity": "",
+      "interval": "5m",
+      "sampling": 3,
+      "timeout": "5s"
+    }
+  },
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "balancers": [
+      {
+        "tag": "auto",
+        "selector": [
+          "proxy"
+        ],
+        "strategy": {
+          "type": "leastPing"
+        },
+        "fallbackTag": "proxy"
+      }
+    ],
+    "rules": [
+      {
+        "ip": [
+          "geoip:private"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "domain": [
+          "geosite:private"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "domain": [
+          "geosite:category-ads",
+          "geosite:win-spy"
+        ],
+        "outboundTag": "block"
+      },
+      {
+        "network": "udp",
+        "port": "443",
+        "outboundTag": "block"
+      },
+      {
+        "domain": [
+          "geosite:category-geoblock-ru",
+          "geosite:youtube",
+          "geosite:telegram",
+          "geosite:google-play",
+          "geosite:google-deepmind",
+          "geosite:github",
+          "geosite:twitch-ads"
+        ],
+        "balancerTag": "auto"
+      },
+      {
+        "protocol": [
+          "bittorrent"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "domain": [
+          "geosite:category-ru",
+          "geosite:whitelist",
+          "geosite:torrent",
+          "geosite:microsoft",
+          "geosite:apple",
+          "geosite:steam",
+          "geosite:epicgames",
+          "geosite:origin",
+          "geosite:riot",
+          "geosite:escapefromtarkov",
+          "geosite:faceit",
+          "geosite:twitch",
+          "geosite:pinterest"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "ip": [
+          "geoip:direct",
+          "geoip:whitelist"
+        ],
+        "outboundTag": "direct"
+      },
+      {
+        "network": "tcp,udp",
+        "balancerTag": "auto"
+      }
+    ]
+  },
+  "inbounds": [
+    {
+      "tag": "socks",
+      "port": 10808,
+      "listen": "127.0.0.1",
+      "protocol": "socks",
+      "settings": {
+        "udp": true
+      },
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "routeOnly": true
+      }
+    },
+    {
+      "tag": "http",
+      "port": 10809,
+      "listen": "127.0.0.1",
+      "protocol": "http",
+      "sniffing": {
+        "enabled": true,
+        "destOverride": [
+          "http",
+          "tls",
+          "quic"
+        ],
+        "routeOnly": true
+      }
+    }
+  ],
+  "outbounds": [
+    {
+      "tag": "direct",
+      "protocol": "freedom",
+      "streamSettings": {
+        "sockopt": {
+          "domainStrategy": "UseIPv4"
+        }
+      }
+    },
+    {
+      "tag": "block",
+      "protocol": "blackhole"
+    }
+  ]
+}

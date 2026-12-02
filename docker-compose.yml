@@ -6,6 +6,8 @@ services:
     image: caddy:2
     restart: unless-stopped
     ports: ["80:80", "443:443"]
+    environment:
+      FALLBACK_SUB_DOMAIN: ${FALLBACK_SUB_DOMAIN:-}   # dominios extra del agregador, separados por espacio; vacío = ninguno
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -46,6 +48,12 @@ services:
       NOTIFY_DAYS: ${NOTIFY_DAYS:-3,2,1,-1,-2,-3}
       LIFECYCLE_INTERVAL_MIN: ${LIFECYCLE_INTERVAL_MIN:-60}
       RENEW_URL: ${RENEW_URL:-}
+      # Suscripción: actualización, ruteo de Happ, avisos de vencida y funciones de proveedor de Happ
+      SUB_UPDATE_INTERVAL_HOURS: ${SUB_UPDATE_INTERVAL_HOURS:-1}
+      HAPP_ROUTING: ${HAPP_ROUTING:-on}
+      EXPIRED_RESPONSE: ${EXPIRED_RESPONSE:-placeholders}
+      HAPP_PROVIDER_ID: ${HAPP_PROVIDER_ID:-}
+      FALLBACK_SUB_DOMAIN: ${FALLBACK_SUB_DOMAIN:-}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURE: ${SMTP_SECURE:-}

@@ -1,0 +1,340 @@
+# ============================================================
+# Carlos VPN — plantilla MIHOMO para Remnawave (FlClashX y clientes Mihomo)
+# ------------------------------------------------------------
+# - Lo ruso sale DIRECTO desde el dispositivo del cliente: las apps rusas
+#   no ven la IP de nuestros nodos.
+# - Lo bloqueado o geobloqueado en Rusia (YouTube, Telegram, Google Play,
+#   GitHub, category-geoblock-ru) y todo lo demás va por el VPN.
+# - Grupo AUTO: elige el nodo con menor latencia y cambia solo si uno cae.
+# - Listas de RoscomVPN (github.com/hydraponique), servidas por jsDelivr.
+# Remnawave agrega los servidores en "proxies:" y en los grupos que no
+# tienen "remnawave: include-proxies: false".
+# ============================================================
+mixed-port: 7890
+mode: rule
+log-level: warning
+allow-lan: false
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+find-process-mode: "off"
+profile:
+  store-selected: true
+  store-fake-ip: true
+tun:
+  enable: true
+  stack: mixed
+  auto-route: true
+  auto-detect-interface: true
+  strict-route: true
+  dns-hijack:
+    - any:53
+  route-exclude-address:
+    - 10.0.0.0/8
+    - 100.64.0.0/10
+    - 127.0.0.0/8
+    - 169.254.0.0/16
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 224.0.0.0/3
+    - fc00::/7
+    - fe80::/10
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - rule-set:private-dominios
+  default-nameserver:
+    - 77.88.8.8
+    - 8.8.8.8
+  proxy-server-nameserver:
+    - https://77.88.8.8/dns-query
+    - https://8.8.8.8/dns-query
+  direct-nameserver:
+    - https://77.88.8.8/dns-query
+  nameserver-policy:
+    rule-set:category-ru,whitelist:
+      - https://77.88.8.8/dns-query
+  nameserver:
+    - https://8.8.8.8/dns-query#VPN
+sniffer:
+  enable: true
+  override-destination: false
+  parse-pure-ip: true
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+    TLS:
+      ports: [443, 8443]
+    QUIC:
+      ports: [443]
+  skip-dst-address:
+    - 10.0.0.0/8
+    - 100.64.0.0/10
+    - 127.0.0.0/8
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+    - 198.18.0.0/15
+
+proxies: # NO BORRAR ESTA LÍNEA: aquí Remnawave inserta los servidores
+
+proxy-groups:
+  - name: VPN
+    type: select
+    proxies:
+      - AUTO
+    # NO BORRAR: aquí Remnawave agrega los servidores
+  - name: AUTO
+    type: url-test
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 150
+    lazy: true
+    remnawave:
+      include-proxies: false
+    include-all: true
+
+rule-providers:
+  private-dominios:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/private.mrs
+    path: ./reglas/dom-private.mrs
+    interval: 86400
+    proxy: AUTO
+  category-ru:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/category-ru.mrs
+    path: ./reglas/dom-category-ru.mrs
+    interval: 86400
+    proxy: AUTO
+  whitelist:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/whitelist.mrs
+    path: ./reglas/dom-whitelist.mrs
+    interval: 86400
+    proxy: AUTO
+  category-geoblock-ru:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/category-geoblock-ru.mrs
+    path: ./reglas/dom-category-geoblock-ru.mrs
+    interval: 86400
+    proxy: AUTO
+  category-ads:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/category-ads.mrs
+    path: ./reglas/dom-category-ads.mrs
+    interval: 86400
+    proxy: AUTO
+  win-spy:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/win-spy.mrs
+    path: ./reglas/dom-win-spy.mrs
+    interval: 86400
+    proxy: AUTO
+  torrent:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/torrent.mrs
+    path: ./reglas/dom-torrent.mrs
+    interval: 86400
+    proxy: AUTO
+  microsoft:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/microsoft.mrs
+    path: ./reglas/dom-microsoft.mrs
+    interval: 86400
+    proxy: AUTO
+  apple:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/apple.mrs
+    path: ./reglas/dom-apple.mrs
+    interval: 86400
+    proxy: AUTO
+  google-play:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/google-play.mrs
+    path: ./reglas/dom-google-play.mrs
+    interval: 86400
+    proxy: AUTO
+  google-deepmind:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/google-deepmind.mrs
+    path: ./reglas/dom-google-deepmind.mrs
+    interval: 86400
+    proxy: AUTO
+  github:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/github.mrs
+    path: ./reglas/dom-github.mrs
+    interval: 86400
+    proxy: AUTO
+  twitch:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/twitch.mrs
+    path: ./reglas/dom-twitch.mrs
+    interval: 86400
+    proxy: AUTO
+  twitch-ads:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/twitch-ads.mrs
+    path: ./reglas/dom-twitch-ads.mrs
+    interval: 86400
+    proxy: AUTO
+  youtube:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/youtube.mrs
+    path: ./reglas/dom-youtube.mrs
+    interval: 86400
+    proxy: AUTO
+  telegram:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/telegram.mrs
+    path: ./reglas/dom-telegram.mrs
+    interval: 86400
+    proxy: AUTO
+  steam:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/steam.mrs
+    path: ./reglas/dom-steam.mrs
+    interval: 86400
+    proxy: AUTO
+  epicgames:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/epicgames.mrs
+    path: ./reglas/dom-epicgames.mrs
+    interval: 86400
+    proxy: AUTO
+  origin:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/origin.mrs
+    path: ./reglas/dom-origin.mrs
+    interval: 86400
+    proxy: AUTO
+  riot:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/riot.mrs
+    path: ./reglas/dom-riot.mrs
+    interval: 86400
+    proxy: AUTO
+  escapefromtarkov:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/escapefromtarkov.mrs
+    path: ./reglas/dom-escapefromtarkov.mrs
+    interval: 86400
+    proxy: AUTO
+  faceit:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/faceit.mrs
+    path: ./reglas/dom-faceit.mrs
+    interval: 86400
+    proxy: AUTO
+  pinterest:
+    type: http
+    behavior: domain
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geosite/release/mihomo/pinterest.mrs
+    path: ./reglas/dom-pinterest.mrs
+    interval: 86400
+    proxy: AUTO
+  ip-private:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geoip/release/mihomo/private.mrs
+    path: ./reglas/ip-private.mrs
+    interval: 86400
+    proxy: AUTO
+  ip-direct:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geoip/release/mihomo/direct.mrs
+    path: ./reglas/ip-direct.mrs
+    interval: 86400
+    proxy: AUTO
+  ip-whitelist:
+    type: http
+    behavior: ipcidr
+    format: mrs
+    url: https://cdn.jsdelivr.net/gh/hydraponique/roscomvpn-geoip/release/mihomo/whitelist.mrs
+    path: ./reglas/ip-whitelist.mrs
+    interval: 86400
+    proxy: AUTO
+
+rules:
+  - RULE-SET,ip-private,DIRECT,no-resolve
+  - RULE-SET,private-dominios,DIRECT
+  - RULE-SET,category-ads,REJECT
+  - RULE-SET,win-spy,REJECT
+  - AND,((NETWORK,UDP),(DST-PORT,443)),REJECT
+  # Bloqueado o geobloqueado en Rusia: siempre por el VPN
+  - RULE-SET,category-geoblock-ru,VPN
+  - RULE-SET,youtube,VPN
+  - RULE-SET,telegram,VPN
+  - RULE-SET,google-play,VPN
+  - RULE-SET,google-deepmind,VPN
+  - RULE-SET,github,VPN
+  - RULE-SET,twitch-ads,VPN
+  # Ruso y servicios pesados: directo
+  - RULE-SET,category-ru,DIRECT
+  - RULE-SET,whitelist,DIRECT
+  - RULE-SET,torrent,DIRECT
+  - RULE-SET,microsoft,DIRECT
+  - RULE-SET,apple,DIRECT
+  - RULE-SET,steam,DIRECT
+  - RULE-SET,epicgames,DIRECT
+  - RULE-SET,origin,DIRECT
+  - RULE-SET,riot,DIRECT
+  - RULE-SET,escapefromtarkov,DIRECT
+  - RULE-SET,faceit,DIRECT
+  - RULE-SET,twitch,DIRECT
+  - RULE-SET,pinterest,DIRECT
+  - RULE-SET,ip-direct,DIRECT
+  - RULE-SET,ip-whitelist,DIRECT
+  # Todo lo demás
+  - MATCH,VPN

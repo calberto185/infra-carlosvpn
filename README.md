@@ -54,6 +54,10 @@ Configuración (una vez):
 4. Probar: `cd /opt/carlosvpn && ./backup.sh` → debe decir `OK R2 ...`.
 5. **Probar la restauración antes de necesitarla:** `./restore.sh latest-r2` descarga, descifra y valida sin tocar nada. `./restore.sh latest-r2 --yes` reemplaza los datos actuales.
 
+## Nodos y suscripciones (VPN)
+- `remnawave/`: plantillas de suscripción con ruteo (lo ruso directo, lo bloqueado en Rusia por el VPN), servidor "⚡ Auto" con balanceador para Happ y grupo AUTO para FlClashX, y reglas de respuesta. Ver `remnawave/README.md`.
+- `nodos/salida-ip.sh`: IP de salida separada por nodo (los clientes entran por una IP y los usuarios salen por otra). Ver `nodos/README.md`.
+
 ## Mantenimiento
 - Copia de MongoDB: ver la sección de R2. Log: `/opt/carlosvpn/backups/backup.log`.
 - Cambios de `docker-compose.yml`, `Caddyfile` o scripts: el despliegue automático solo actualiza la imagen del servicio; esos archivos se copian al VPS a mano (`install -m 644 -o deploy -g deploy docker-compose.yml /opt/carlosvpn/`) y se aplican con `docker compose up -d`.
