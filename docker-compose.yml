@@ -37,6 +37,9 @@ services:
       DEFAULT_LOCALE: es
       SUPPORT_URL: ${SUPPORT_URL:-}
       PROFILE_WEB_URL: ${PROFILE_WEB_URL:-}
+      BRAND_NAME: ${BRAND_NAME:-Carlos VPN}
+      BRAND_NAME_RU: ${BRAND_NAME_RU:-КарлосВПН}
+      SUB_TITLE: ${SUB_TITLE:-}
       # Pagos (todo opcional: sin la clave, esa pasarela simplemente no se ofrece)
       BOT_API_KEY: ${BOT_API_KEY:-}
       NOWPAYMENTS_API_KEY: ${NOWPAYMENTS_API_KEY:-}
@@ -78,6 +81,8 @@ services:
       BACKEND_URL: http://backend:3000
       SUPPORT_URL: ${SUPPORT_URL:-}
       DEFAULT_LOCALE: es
+      BRAND_NAME: ${BRAND_NAME:-Carlos VPN}
+      BRAND_NAME_RU: ${BRAND_NAME_RU:-КарлосВПН}
     depends_on: [backend]
     networks: [internal]
     mem_limit: 128m
