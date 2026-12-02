@@ -61,6 +61,7 @@ Configuración (una vez):
 ## Mantenimiento
 - Copia de MongoDB: ver la sección de R2. Log: `/opt/carlosvpn/backups/backup.log`.
 - Cambios de `docker-compose.yml`, `Caddyfile` o scripts: el despliegue automático solo actualiza la imagen del servicio; esos archivos se copian al VPS a mano (`install -m 644 -o deploy -g deploy docker-compose.yml /opt/carlosvpn/`) y se aplican con `docker compose up -d`.
-- Revertir una versión: `BACKEND_TAG=<sha-anterior> docker compose up -d backend`.
+- Cada deploy guarda en `/opt/carlosvpn/.env` la versión que desplegó (`BACKEND_TAG=<sha>`, `FRONTEND_TAG=<sha>`). Por eso un `docker compose up -d` manual (por ejemplo tras editar el `.env`) mantiene la misma versión. No pongas `latest` a mano: el `latest` guardado en el VPS puede ser viejo.
+- Revertir una versión: cambia `BACKEND_TAG=<sha-anterior>` en `.env` y `docker compose up -d backend`.
 - Logs: `docker compose logs -f backend`.
 - Docker publica puertos sin pasar por ufw; por eso solo Caddy publica puertos (80 y 443).
