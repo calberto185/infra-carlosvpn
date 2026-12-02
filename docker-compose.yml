@@ -41,6 +41,7 @@ services:
       NOWPAYMENTS_IPN_SECRET: ${NOWPAYMENTS_IPN_SECRET:-}
       CRYPTOBOT_API_TOKEN: ${CRYPTOBOT_API_TOKEN:-}
       # Ciclo de vida y avisos de vencimiento
+      ADMIN_TELEGRAM_ID: ${ADMIN_TELEGRAM_ID:-}   # quienes atienden pagos por Telegram (ids separados por coma)
       GRACE_DAYS: ${GRACE_DAYS:-3}
       NOTIFY_DAYS: ${NOTIFY_DAYS:-3,2,1,-1,-2,-3}
       LIFECYCLE_INTERVAL_MIN: ${LIFECYCLE_INTERVAL_MIN:-60}
@@ -64,7 +65,7 @@ services:
     restart: unless-stopped
     environment:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
-      TELEGRAM_ADMIN_CHAT_ID: ${TELEGRAM_ADMIN_CHAT_ID:-}
+      ADMIN_TELEGRAM_ID: ${ADMIN_TELEGRAM_ID:-}
       BOT_API_KEY: ${BOT_API_KEY:-}
       BACKEND_URL: http://backend:3000
       SUPPORT_URL: ${SUPPORT_URL:-}
