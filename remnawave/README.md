@@ -24,6 +24,16 @@ El perfil de ruteo que Happ necesita (archivos geo + DNS) lo envía el **backend
 
 DNS: los dominios rusos se resuelven con Yandex (77.88.8.8) en directo; el resto con Google (8.8.8.8) por el túnel.
 
+## ⚠️ Orden obligatorio
+
+**Primero las plantillas en el panel, después el backend.** El backend manda a Happ los archivos geo de RoscomVPN, que **no tienen** `geoip:ru` ni `geosite:ru`: traen `geoip:direct`, `geoip:whitelist` y `geoip:private`. Una plantilla vieja con `geoip:ru` hace que Happ diga *"geoip.dat missing section: RU"* y no conecte (pasó el 2 de diciembre de 2026). Antes de desplegar, comprueba que ninguna plantilla XRAY_JSON del panel ni de un host tenga `geoip:ru`:
+
+```
+curl -s -A "Happ/3.0" "https://vpn.carlosvm.me/s/<token>" | grep -oE '"geo(ip|site):[^"]+"' | sort | uniq -c
+```
+
+En las plantillas, los dominios rusos se escriben como `domain:ru`, `domain:xn--p1ai` (.рф), `domain:xn--p1acf` (.рус) y `domain:xn--p1ag` (.дети), no con `regexp`.
+
 ## Aplicar en el panel (una vez)
 
 1. **Templates → XRAY_JSON:** crear `CarlosVPN por servidor` con `xray-json-por-servidor.json` y marcarla por defecto.

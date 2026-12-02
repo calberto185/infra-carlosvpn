@@ -322,6 +322,12 @@ rules:
   - RULE-SET,twitch-ads,VPN
   # Ruso y servicios pesados: directo
   - RULE-SET,category-ru,DIRECT
+  - DOMAIN-SUFFIX,ru,DIRECT
+  - DOMAIN-SUFFIX,xn--p1ai,DIRECT
+  - DOMAIN-SUFFIX,xn--p1acf,DIRECT
+  - DOMAIN-SUFFIX,xn--p1ag,DIRECT
+  - DOMAIN-SUFFIX,yandex.com,DIRECT
+  - DOMAIN-SUFFIX,yandex.net,DIRECT
   - RULE-SET,whitelist,DIRECT
   - RULE-SET,torrent,DIRECT
   - RULE-SET,microsoft,DIRECT

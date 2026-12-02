@@ -22,7 +22,13 @@
         "address": "https+local://77.88.8.8/dns-query",
         "domains": [
           "geosite:category-ru",
-          "geosite:whitelist"
+          "geosite:whitelist",
+          "domain:ru",
+          "domain:xn--p1ai",
+          "domain:xn--p1acf",
+          "domain:xn--p1ag",
+          "domain:yandex.com",
+          "domain:yandex.net"
         ],
         "skipFallback": true
       }
@@ -102,6 +108,12 @@
         "domain": [
           "geosite:category-ru",
           "geosite:whitelist",
+          "domain:ru",
+          "domain:xn--p1ai",
+          "domain:xn--p1acf",
+          "domain:xn--p1ag",
+          "domain:yandex.com",
+          "domain:yandex.net",
           "geosite:torrent",
           "geosite:microsoft",
           "geosite:apple",
