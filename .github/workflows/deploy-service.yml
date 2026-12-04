@@ -9,6 +9,10 @@ on:
         description: Nombre del servicio en docker-compose.yml (p. ej. backend, frontend, bot-telegram)
         type: string
         required: true
+      also_services:
+        description: Otros servicios del compose que usan la MISMA imagen (p. ej. "bot-telegram" para el backend). Se recrean junto al principal si están activos (perfil habilitado)
+        type: string
+        default: ""
       tag_var:
         description: Variable de etiqueta de imagen que usa el compose (p. ej. BACKEND_TAG)
         type: string
@@ -95,6 +99,7 @@ jobs:
           ACTOR: ${{ github.actor }}
           SHA: ${{ github.sha }}
           SERVICE: ${{ inputs.service }}
+          ALSO: ${{ inputs.also_services }}
           TAG_VAR: ${{ inputs.tag_var }}
           DIR: ${{ inputs.deploy_dir }}
         run: |
@@ -103,16 +108,19 @@ jobs:
           printf '%s\n' "$KEY" > ~/.ssh/deploy_key && chmod 600 ~/.ssh/deploy_key
           ssh-keygen -y -f ~/.ssh/deploy_key >/dev/null || { echo "::error::VPS_SSH_KEY no es una llave privada válida (copia el archivo completo, con las líneas BEGIN y END)"; exit 1; }
           [[ "$TAG_VAR" =~ ^[A-Z][A-Z0-9_]*$ ]] || { echo "::error::tag_var no válido: $TAG_VAR"; exit 1; }
+          [[ "$ALSO" =~ ^[a-z0-9_\ -]*$ ]] || { echo "::error::also_services no válido: $ALSO"; exit 1; }
           # El token viaja por stdin, no por la línea de comandos.
           # La versión desplegada se GUARDA en .env ($TAG_VAR=<sha>): así un "docker compose up -d" manual
           # usa la misma imagen y no vuelve a una copia vieja de :latest (pasó el 2 de diciembre de 2026).
           printf '%s' "$TOKEN" | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$USER_SSH@$HOST" \
-            "set -e; docker login ghcr.io -u '$ACTOR' --password-stdin >/dev/null && \
-             cd '$DIR' && \
-             if grep -q '^$TAG_VAR=' .env; then sed -i 's/^$TAG_VAR=.*/$TAG_VAR=$SHA/' .env; else printf '\n$TAG_VAR=$SHA\n' >> .env; fi && \
-             grep -q '^$TAG_VAR=$SHA\$' .env && \
-             docker compose pull '$SERVICE' && \
-             docker compose up -d --remove-orphans '$SERVICE' caddy && \
+            "set -e; docker login ghcr.io -u '$ACTOR' --password-stdin >/dev/null || exit 1; \
+             cd '$DIR' || exit 1; \
+             if grep -q '^$TAG_VAR=' .env; then sed -i 's/^$TAG_VAR=.*/$TAG_VAR=$SHA/' .env; else printf '\n$TAG_VAR=$SHA\n' >> .env; fi; \
+             grep -q '^$TAG_VAR=$SHA\$' .env || exit 1; \
+             SVCS='$SERVICE'; for s in $ALSO; do if docker compose config --services | grep -qx \"\$s\"; then SVCS=\"\$SVCS \$s\"; fi; done; \
+             echo \"Servicios: \$SVCS\"; \
+             docker compose pull \$SVCS && \
+             docker compose up -d --remove-orphans \$SVCS caddy && \
              docker image prune -f >/dev/null"
 
       - name: Comprobar que responde
