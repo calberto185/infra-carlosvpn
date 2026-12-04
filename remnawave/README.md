@@ -37,14 +37,24 @@ En las plantillas, los dominios rusos se escriben como `domain:ru`, `domain:xn--
 ## Aplicar en el panel (una vez)
 
 1. **Templates → XRAY_JSON:** crear `CarlosVPN por servidor` con `xray-json-por-servidor.json` y marcarla por defecto.
-2. **Templates → XRAY_JSON:** crear `CarlosVPN Auto` con `xray-json-auto.json`.
+2. **⚡ Auto:** se hace desde el panel admin (ver la sección siguiente); no hace falta crear la plantilla a mano.
 3. **Templates → MIHOMO:** crear `CarlosVPN Mihomo` con `mihomo.yaml` y marcarla por defecto.
-4. **Hosts:**
-   - En cada host que deba entrar al balanceador, poner **Tag = `POOL`** (pestaña Advanced). Recomendado: los VLESS Reality (raw y XHTTP) de los nodos sanos. Los hosts siguen visibles como servidores normales.
-   - Crear un host nuevo **"⚡ Auto"** (cualquier inbound activo de un nodo, por ejemplo el VLESS Reality de Germany-07), con Tag distinto (por ejemplo `AUTO`), **visible y activo**, y en Advanced → *Xray JSON Template* elegir `CarlosVPN Auto`.
-   - Todos los inbounds del pool deben estar en el squad de los usuarios (si no, Remnawave los salta).
+4. **Hosts:** todos los inbounds del pool deben estar en el squad de los usuarios (si no, Remnawave los salta).
 5. **Response Rules:** reemplazar por `reglas/reglas-respuesta.json` (conserva las dos reglas "System critical").
 6. **Backend:** desplegar la versión con la cabecera `routing` y `SUB_UPDATE_INTERVAL_HOURS=1`.
+
+## ⚡ Auto desde el panel admin
+
+**panelvpn.carlosvm.me → Servidores → ⚡ Auto** (en cada panel Remnawave):
+
+1. Activar **En el pool** en los hosts sanos (pone la etiqueta `POOL`; conserva las demás). Recomendado: los VLESS Reality (raw y XHTTP).
+2. Pulsar **Aplicar**. El backend, por la API del panel:
+   - crea o actualiza la plantilla XRAY_JSON `CarlosVPN Auto` con `backend-carlosvpn/src/admin/remna-templates/xray-json-auto.json` (esa es la copia que se aplica; `plantillas/xray-json-auto.json` de aquí debe ser igual);
+   - crea el host **⚡ Auto** clonando el primer host del pool, con etiqueta `AUTO`, esa plantilla, visible y excluido de las suscripciones que no son JSON de Xray (Mihomo ya tiene su grupo `AUTO`; v2rayNG y similares no entienden el balanceador);
+   - lo pone primero en la lista.
+3. Se puede pulsar **Aplicar** las veces que haga falta: solo corrige lo que falte (p. ej. tras cambiar la plantilla).
+
+Cuando se bloquea un nodo, basta con quitarlo del pool (o desactivar su host): el ⚡ Auto deja de usarlo en la siguiente actualización de la suscripción (1 h) y, mientras tanto, pasa solo a otro porque el nodo caído no responde a la medición.
 
 ## Comprobar
 
