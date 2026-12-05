@@ -103,7 +103,15 @@ vpnshop.carlosvm.me {$SHOP_FALLBACK_DOMAIN} {
 		respond 404
 	}
 
-	handle {
+	# Archivos de la app (js, css, imágenes…) directo desde el contenedor frontend.
+	@asset path_regexp asset \.[A-Za-z0-9]{1,8}$
+	handle @asset {
 		reverse_proxy frontend:8082
+	}
+
+	# Páginas: el backend devuelve el index.html con título, idioma y metadatos del panel → Tienda (Google, Telegram, WhatsApp).
+	handle {
+		rewrite * /api/shop/html?p={path}
+		reverse_proxy backend:3000
 	}
 }
