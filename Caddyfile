@@ -9,10 +9,15 @@ vpn.carlosvm.me {$FALLBACK_SUB_DOMAIN} {
 		-Server
 	}
 
-	# Agregador de suscripción, catálogo de idiomas y salud
-	@api path /s/* /i18n/* /health /api/*
+	# Agregador de suscripción, catálogo de idiomas, salud, webhooks de pago y API de los bots/web de ventas.
+	# El resto de /api (panel, portal) NO se publica en este dominio: cada uno tiene el suyo.
+	@api path /s/* /i18n/* /health /api/webhooks/* /api/bot/*
 	handle @api {
 		reverse_proxy backend:3000
+	}
+
+	handle /api/* {
+		respond 404
 	}
 
 	handle {
@@ -29,7 +34,7 @@ panelvpn.carlosvm.me {
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
-		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://panelvpn.carlosvm.me; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
 		-Server
 	}
 
@@ -39,5 +44,38 @@ panelvpn.carlosvm.me {
 
 	handle {
 		reverse_proxy frontend:8080
+	}
+}
+
+# Área de clientes (portal). PORTAL_FALLBACK_DOMAIN (en .env): dominio de respaldo, p. ej. mivpn.carlosvm.xyz. Vacío = solo el principal.
+# Solo /api/portal/* (incluye el socket /api/portal/ws) llega al backend; el resto de la API del panel no existe aquí.
+mivpn.carlosvm.me {$PORTAL_FALLBACK_DOMAIN} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' wss://{host}; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
+		-Server
+	}
+
+	handle /api/portal/* {
+		reverse_proxy backend:3000
+	}
+
+	handle /api/* {
+		respond 404
+	}
+
+	handle /health {
+		respond 404
+	}
+
+	handle {
+		reverse_proxy frontend:8081
 	}
 }

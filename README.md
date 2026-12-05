@@ -65,3 +65,10 @@ Configuración (una vez):
 - Revertir una versión: cambia `BACKEND_TAG=<sha-anterior>` en `.env` y `docker compose up -d backend`.
 - Logs: `docker compose logs -f backend`.
 - Docker publica puertos sin pasar por ufw; por eso solo Caddy publica puertos (80 y 443).
+
+## Área de clientes — https://mivpn.carlosvm.me
+
+- **DNS**: registros A `mivpn.carlosvm.me` y `mivpn.carlosvm.xyz` → IP del VPS. Caddy saca los dos certificados solo.
+- **Acceso**: el cliente pide en el bot *🌐 Mi área web*; recibe un enlace de un solo uso (30 min) para crear su contraseña. Después entra con su correo, @usuario o ID de Telegram + contraseña. En un dispositivo nuevo se le pide además un código de 6 dígitos que llega por Telegram.
+- **Seguridad**: bloqueo 15 min tras 5 intentos fallidos, sesión de 2 h sin uso (máx. 7 días), cookies HttpOnly/Secure/SameSite=Strict, aviso por Telegram de cada ingreso y cambio de contraseña. En este dominio solo existe `/api/portal/*`; el resto de la API devuelve 404.
+- **Si bloquean el principal**: en `.env` pon `PORTAL_URL=https://mivpn.carlosvm.xyz` y ejecuta `docker compose up -d backend bot-telegram`. Los enlaces nuevos salen con el respaldo; la cuenta y la contraseña son las mismas.

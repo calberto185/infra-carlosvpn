@@ -8,6 +8,7 @@ services:
     ports: ["80:80", "443:443"]
     environment:
       FALLBACK_SUB_DOMAIN: ${FALLBACK_SUB_DOMAIN:-}   # dominios extra del agregador, separados por espacio; vacío = ninguno
+      PORTAL_FALLBACK_DOMAIN: ${PORTAL_FALLBACK_DOMAIN:-}   # dominio de respaldo del área de clientes; vacío = ninguno
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -64,6 +65,9 @@ services:
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
       PAYMENT_HOLD_HOURS: ${PAYMENT_HOLD_HOURS:-24}
+      # Área de clientes: dirección que va en los enlaces de activación (cambiar al respaldo si bloquean el principal)
+      PORTAL_URL: ${PORTAL_URL:-https://mivpn.carlosvm.me}
+      TELEGRAM_BOT_URL: ${TELEGRAM_BOT_URL:-}
     depends_on: [mongo]
     expose: ["3000"]
     networks: [internal]
@@ -87,10 +91,10 @@ services:
     networks: [internal]
     mem_limit: 128m
 
-  frontend:                         # panel de administración -> https://panelvpn.carlosvm.me
+  frontend:                         # panel -> https://panelvpn.carlosvm.me (8080) y área de clientes -> https://mivpn.carlosvm.me (8081)
     image: ghcr.io/calberto185/frontend-carlosvpn:${FRONTEND_TAG:-latest}
     restart: unless-stopped
-    expose: ["8080"]
+    expose: ["8080", "8081"]
     networks: [internal]
     mem_limit: 128m
 
