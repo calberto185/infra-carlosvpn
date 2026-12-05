@@ -71,4 +71,16 @@ Configuración (una vez):
 - **DNS**: registros A `mivpn.carlosvm.me` y `mivpn.carlosvm.xyz` → IP del VPS. Caddy saca los dos certificados solo.
 - **Acceso**: el cliente pide en el bot *🌐 Mi área web*; recibe un enlace de un solo uso (30 min) para crear su contraseña. Después entra con su correo, @usuario o ID de Telegram + contraseña. En un dispositivo nuevo se le pide además un código de 6 dígitos que llega por Telegram.
 - **Seguridad**: bloqueo 15 min tras 5 intentos fallidos, sesión de 2 h sin uso (máx. 7 días), cookies HttpOnly/Secure/SameSite=Strict, aviso por Telegram de cada ingreso y cambio de contraseña. En este dominio solo existe `/api/portal/*`; el resto de la API devuelve 404.
+- **Registro desde la web** (`/registro`): nombre, correo, país, idioma y contraseña; la cuenta se crea solo al confirmar el código que llega al correo. Si el correo ya es de un cliente, se le pone esa contraseña (no se duplica). «Olvidé mi contraseña» (`/recuperar`) usa lo mismo. **Necesita SMTP** (`SMTP_HOST`, `SMTP_FROM`…); sin SMTP solo se ofrece «Regístrate con Telegram» (`TELEGRAM_BOT_URL`, abre el bot con `/start web`).
+- **Desde el panel**: al crear un cliente (casilla marcada por defecto) o en su ficha → «🔐 Gestionar acceso web»: clave temporal (generada o escrita) o enlace de 24 h, enviada por Telegram, WhatsApp y/o correo. La clave se muestra una sola vez y se borra de la cola al entregarse; el cliente debe cambiarla al entrar.
+- **Código de dispositivo nuevo**: por Telegram; si no tiene Telegram, por correo; si no tiene ninguno, entra solo con la contraseña.
 - **Si bloquean el principal**: en `.env` pon `PORTAL_URL=https://mivpn.carlosvm.xyz` y ejecuta `docker compose up -d backend bot-telegram`. Los enlaces nuevos salen con el respaldo; la cuenta y la contraseña son las mismas.
+
+## Tienda pública — https://vpnshop.carlosvm.me
+
+- **DNS**: registros A `vpnshop.carlosvm.me` y `vpnshop.carlosvm.xyz` → IP del VPS. En `.env`: `SHOP_FALLBACK_DOMAIN=vpnshop.carlosvm.xyz`.
+- **Qué hace**: muestra los planes **visibles y activos** con el precio del país (Planes → precio por país) y las formas de pago de ese país (Métodos de pago). El país se detecta por la zona horaria del dispositivo (o la cabecera `CF-IPCountry` si hay Cloudflare) y se puede cambiar. Solo aparecen los países con método de pago y plan con precio.
+- **Compra**: carrito → «Continuar al pago» → área de clientes del mismo dominio (`mivpn…/comprar`). Si no tiene cuenta, entra o se registra y vuelve a su compra. Elige «VPN nueva» o «renovar una suya» y el método; ve los datos de pago y sube su comprobante (JPG/PNG/WEBP o PDF, máx. 5 MB; se valida el contenido real). Las pasarelas cripto se confirman solas.
+- **Avisos al admin** al subir el comprobante: panel (aviso en pantalla y contador en Pagos, en tiempo real), Telegram (con la imagen o el PDF y los botones Confirmar / Rechazar), correo (`ADMIN_EMAIL`, con el comprobante adjunto) y WhatsApp (`ADMIN_WHATSAPP`; sale al instante con `CALLMEBOT_APIKEY`, o lo entrega el bot de WhatsApp cuando exista).
+- **Alta**: al confirmar el pago (panel o Telegram) se crea o renueva la VPN y el cliente lo ve al momento en su pedido y en «Mi VPN».
+- Los comprobantes se guardan en MongoDB (colección `payment_files`, 3 últimos por orden): entran en las copias de seguridad.
