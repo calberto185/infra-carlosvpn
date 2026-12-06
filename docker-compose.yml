@@ -80,8 +80,8 @@ services:
     networks: [internal]
     mem_limit: 512m
 
-  bot-telegram:                     # misma imagen que el backend, otro comando. Se activa con COMPOSE_PROFILES=telegram en .env
-    profiles: ["telegram"]
+  bot-telegram:                     # misma imagen que el backend. Token, admins y enlace se configuran en el panel (Telegram);
+                                    # lo que el panel deje vacío se toma de aquí (.env). Sin token, solo espera.
     image: ghcr.io/calberto185/backend-carlosvpn:${BACKEND_TAG:-latest}
     command: ["node", "src/bots/telegram/index.js"]
     restart: unless-stopped

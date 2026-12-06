@@ -115,3 +115,11 @@ confirmar/rechazar, buscar clientes y chatear, igual que en Telegram. En WhatsAp
 con el número (en una conversación de soporte, con `#número`).
 
 Primera vez en el VPS (el servicio es nuevo): `docker compose up -d bot-whatsapp` y `docker compose logs -f bot-whatsapp`.
+
+## Telegram y correo desde el panel
+
+Panel → **Telegram**: token de @BotFather, IDs de los admins y enlace público del bot. Panel → **Correo**: servidor
+SMTP, puerto, seguridad, usuario, contraseña, remitente y correos de los admins. Lo del panel tiene prioridad; cada campo
+vacío usa el `.env` (por eso nada se rompe al migrar). Token y contraseña SMTP se guardan cifrados y no se vuelven a
+mostrar. Al cambiar el token, el bot de Telegram se reinicia solo. Una vez que funcione desde el panel puedes borrar
+`TELEGRAM_BOT_TOKEN`, `SMTP_PASS`, etc. del `.env`.
