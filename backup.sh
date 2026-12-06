@@ -8,6 +8,12 @@ cd "$(dirname "$(readlink -f "$0")")"
 . ./backup-lib.sh
 mkdir -p backups
 
+# Avisa del resultado a la vigilancia del backend (panel → Estado del sistema). Si el backend no responde, no pasa nada.
+report() {
+  docker compose exec -T -e B_OK="$1" -e B_DETAIL="$2" backend node -e 'fetch("http://127.0.0.1:3000/api/bot/monitor/beat",{method:"POST",headers:{"content-type":"application/json","x-service-key":process.env.BOT_API_KEY},body:JSON.stringify({name:"backup",ok:process.env.B_OK==="1",detail:process.env.B_DETAIL})}).then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))' >/dev/null 2>&1 || true
+}
+trap 'rc=$?; [ $rc -eq 0 ] || report 0 "backup.sh terminó con error (código $rc); revisa backups/backup.log"' EXIT
+
 TS="$(date +%Y%m%d-%H%M)"
 F="backups/mongo-$TS.archive.gz"
 docker compose exec -T mongo sh -c 'mongodump -u root -p "$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin --archive --gzip' > "$F"
@@ -18,6 +24,7 @@ echo "OK local $F ($(du -h "$F" | cut -f1))"
 
 if ! r2_enabled; then
   echo "AVISO: copia externa NO configurada (faltan variables R2_* o BACKUP_PASSPHRASE en .env). Esta copia solo existe en este VPS." >&2
+  report 0 "Solo copia local: R2 no está configurado"
   exit 0
 fi
 
@@ -34,3 +41,4 @@ if [ "$REMOTE_SIZE" != "$LOCAL_SIZE" ]; then
 fi
 rclone_r2 delete "R2:$R2_BUCKET/$R2_PREFIX" --min-age 30d
 echo "OK R2 $R2_BUCKET/$R2_PREFIX/$NAME ($LOCAL_SIZE bytes, cifrada)"
+report 1 "OK R2 $NAME ($((LOCAL_SIZE / 1024)) KB, cifrada)"

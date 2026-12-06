@@ -59,6 +59,7 @@ services:
       EXPIRED_RESPONSE: ${EXPIRED_RESPONSE:-placeholders}
       HAPP_PROVIDER_ID: ${HAPP_PROVIDER_ID:-}
       FALLBACK_SUB_DOMAIN: ${FALLBACK_SUB_DOMAIN:-}
+      MONITOR_DOMAINS: ${PORTAL_FALLBACK_DOMAIN:-} ${SHOP_FALLBACK_DOMAIN:-} ${MONITOR_DOMAINS:-}   # dominios de respaldo cuyo certificado HTTPS se vigila
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_SECURE: ${SMTP_SECURE:-}
