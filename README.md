@@ -86,3 +86,32 @@ Configuración (una vez):
 - Los comprobantes se guardan en MongoDB (colección `payment_files`, 3 últimos por orden): entran en las copias de seguridad.
 - **Ajustes de la tienda** (panel → Tienda, permiso «Tienda»): marca, modo claro/oscuro, colores, bordes, fuente (o una propia .woff2), logo, favicon, imagen para compartir, idiomas activos y el de por defecto, cualquier texto de la tienda por idioma, título/descripción/palabras clave (SEO y vista previa en Telegram/WhatsApp), secciones visibles y qué planes salen, en qué orden y con qué etiqueta. Nombre, descripción, características y precios por país de cada plan se editan en Planes.
 - Las páginas de la tienda pasan por el backend (`/api/shop/html`), que pone título, idioma y metadatos antes de enviarlas; los archivos (js, css, imágenes) van directo al contenedor frontend.
+
+## IP flotante de entrada del VPS principal — `panel/ip-flotante.sh`
+
+Los dominios principales (`vpn`, `mivpn`, `vpnshop`, `panelvpn` .carlosvm.me) apuntan a una **IP flotante** de UpCloud; los de respaldo (`.xyz`, `extra.*`) y `service.carlosvm.me` se quedan en la IP principal `94.237.115.71`. Si Rusia bloquea una, la otra sigue funcionando. Lo que el servidor envía hacia fuera (Brevo, Telegram) sale siempre por la IP principal.
+
+- Copiar al VPS: `scp -i ~/.ssh/carlosvpn_deploy infra/panel/ip-flotante.sh deploy@94.237.115.71:/opt/carlosvpn/` y en el VPS `sudo install -m 755 /opt/carlosvpn/ip-flotante.sh /usr/local/sbin/ip-flotante`.
+- Primera vez: `sudo ip-flotante agregar <IP>` (crea `/etc/carlosvpn/ip-flotante.conf`; ahí va `GODADDY_TOKEN`, un Personal Access Token de GoDaddy con permiso de DNS).
+- **Si bloquean la IP flotante**: crear otra en UpCloud (Network → Floating IPs) asignada a este servidor y `sudo ip-flotante cambiar <IP_NUEVA>` (configura, prueba las webs y cambia el DNS). Horas después: `sudo ip-flotante quitar <IP_VIEJA>` y liberarla en UpCloud.
+- `sudo ip-flotante estado` muestra las IPs, a dónde apunta cada dominio y si las webs responden.
+- No usar `nodos/salida-ip.sh` en este VPS: es para los nodos (cambia la IP de salida).
+- Las IPs se ponen con `ip addr` y las mantiene el timer `carlosvpn-ip-flotante` (al arrancar y cada 2 min). No se usa netplan: en este VPS la interfaz la gestiona un archivo de red de dracut y un archivo de netplan extra no se aplica.
+
+## Bot de WhatsApp (servicio `bot-whatsapp`)
+
+Usa la misma imagen que el backend y se despliega con él. Todo se configura en el panel → **WhatsApp**
+(nada de claves en el `.env`; las de Meta se guardan cifradas con `ENCRYPTION_KEY`):
+
+- **WhatsApp vinculado (QR)**: activa el bot, elige el modo QR, guarda, y escanea el QR que aparece en el panel con el
+  teléfono del bot (WhatsApp → Dispositivos vinculados). La sesión queda en el volumen `wa_session`.
+  Usa un número dedicado; WhatsApp puede bloquear números que envían en masa.
+- **API oficial de Meta**: pon Phone number ID, token permanente y App secret. En Meta, webhook =
+  `https://vpn.carlosvm.me/api/webhooks/whatsapp` con el token de verificación que muestra el panel (campo `messages`).
+  Para avisos fuera de las 24 h crea una plantilla de Utilidad con una sola variable `{{1}}`.
+
+Números de admin: en el panel (y/o `ADMIN_WHATSAPP` en `.env`). Reciben los pagos con su comprobante y pueden
+confirmar/rechazar, buscar clientes y chatear, igual que en Telegram. En WhatsApp las opciones se eligen respondiendo
+con el número (en una conversación de soporte, con `#número`).
+
+Primera vez en el VPS (el servicio es nuevo): `docker compose up -d bot-whatsapp` y `docker compose logs -f bot-whatsapp`.

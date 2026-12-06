@@ -98,6 +98,23 @@ services:
     networks: [internal]
     mem_limit: 128m
 
+  bot-whatsapp:                     # misma imagen que el backend. Todo se configura en el panel (Ajustes → WhatsApp): modo QR o API oficial.
+    image: ghcr.io/calberto185/backend-carlosvpn:${BACKEND_TAG:-latest}   # mientras esté desactivado en el panel, solo espera
+    command: ["node", "src/bots/whatsapp/index.js"]
+    restart: unless-stopped
+    environment:
+      BOT_API_KEY: ${BOT_API_KEY:-}
+      BACKEND_URL: http://backend:3000
+      WA_SESSION_DIR: /data/wa_session          # sesión del WhatsApp vinculado por QR (no se pierde al reiniciar)
+      SUPPORT_URL: ${SUPPORT_URL:-}
+      DEFAULT_LOCALE: es
+      BRAND_NAME: ${BRAND_NAME:-Carlos VPN}
+      BRAND_NAME_RU: ${BRAND_NAME_RU:-КарлосВПН}
+    volumes: [wa_session:/data/wa_session]
+    depends_on: [backend]
+    networks: [internal]
+    mem_limit: 384m
+
   frontend:                         # panel -> panelvpn (8080), área de clientes -> mivpn (8081), tienda -> vpnshop (8082)
     image: ghcr.io/calberto185/frontend-carlosvpn:${FRONTEND_TAG:-latest}
     restart: unless-stopped
@@ -105,13 +122,6 @@ services:
     networks: [internal]
     mem_limit: 128m
 
-  # --- Se activan cuando existan (cada repo despliega solo su servicio) ---
-  # bot-whatsapp:
-  #   image: ghcr.io/calberto185/bot-whatsapp-carlosvpn:${BOT_WA_TAG:-latest}
-  #   restart: unless-stopped
-  #   volumes: [wa_session:/app/session]
-  #   networks: [internal]
-  #   mem_limit: 512m
 
 networks:
   edge: {}
@@ -121,4 +131,4 @@ volumes:
   mongo_data: {}
   caddy_data: {}
   caddy_config: {}
-  # wa_session: {}
+  wa_session: {}
