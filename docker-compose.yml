@@ -9,6 +9,7 @@ services:
     environment:
       FALLBACK_SUB_DOMAIN: ${FALLBACK_SUB_DOMAIN:-}   # dominios extra del agregador, separados por espacio; vacío = ninguno
       PORTAL_FALLBACK_DOMAIN: ${PORTAL_FALLBACK_DOMAIN:-}   # dominio de respaldo del área de clientes; vacío = ninguno
+      SHOP_FALLBACK_DOMAIN: ${SHOP_FALLBACK_DOMAIN:-}       # dominio de respaldo de la tienda; vacío = ninguno
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -68,6 +69,12 @@ services:
       # Área de clientes: dirección que va en los enlaces de activación (cambiar al respaldo si bloquean el principal)
       PORTAL_URL: ${PORTAL_URL:-https://mivpn.carlosvm.me}
       TELEGRAM_BOT_URL: ${TELEGRAM_BOT_URL:-}
+      # Tienda y avisos al admin de pagos por revisar (además de Telegram)
+      SHOP_URL: ${SHOP_URL:-https://vpnshop.carlosvm.me}
+      PANEL_URL: ${PANEL_URL:-https://panelvpn.carlosvm.me}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_WHATSAPP: ${ADMIN_WHATSAPP:-}
+      CALLMEBOT_APIKEY: ${CALLMEBOT_APIKEY:-}
     depends_on: [mongo]
     expose: ["3000"]
     networks: [internal]
@@ -91,20 +98,30 @@ services:
     networks: [internal]
     mem_limit: 128m
 
-  frontend:                         # panel -> https://panelvpn.carlosvm.me (8080) y área de clientes -> https://mivpn.carlosvm.me (8081)
+  bot-whatsapp:                     # misma imagen que el backend. Todo se configura en el panel (Ajustes → WhatsApp): modo QR o API oficial.
+    image: ghcr.io/calberto185/backend-carlosvpn:${BACKEND_TAG:-latest}   # mientras esté desactivado en el panel, solo espera
+    command: ["node", "src/bots/whatsapp/index.js"]
+    restart: unless-stopped
+    environment:
+      BOT_API_KEY: ${BOT_API_KEY:-}
+      BACKEND_URL: http://backend:3000
+      WA_SESSION_DIR: /data/wa_session          # sesión del WhatsApp vinculado por QR (no se pierde al reiniciar)
+      SUPPORT_URL: ${SUPPORT_URL:-}
+      DEFAULT_LOCALE: es
+      BRAND_NAME: ${BRAND_NAME:-Carlos VPN}
+      BRAND_NAME_RU: ${BRAND_NAME_RU:-КарлосВПН}
+    volumes: [wa_session:/data/wa_session]
+    depends_on: [backend]
+    networks: [internal]
+    mem_limit: 384m
+
+  frontend:                         # panel -> panelvpn (8080), área de clientes -> mivpn (8081), tienda -> vpnshop (8082)
     image: ghcr.io/calberto185/frontend-carlosvpn:${FRONTEND_TAG:-latest}
     restart: unless-stopped
-    expose: ["8080", "8081"]
+    expose: ["8080", "8081", "8082"]
     networks: [internal]
     mem_limit: 128m
 
-  # --- Se activan cuando existan (cada repo despliega solo su servicio) ---
-  # bot-whatsapp:
-  #   image: ghcr.io/calberto185/bot-whatsapp-carlosvpn:${BOT_WA_TAG:-latest}
-  #   restart: unless-stopped
-  #   volumes: [wa_session:/app/session]
-  #   networks: [internal]
-  #   mem_limit: 512m
 
 networks:
   edge: {}
@@ -114,4 +131,4 @@ volumes:
   mongo_data: {}
   caddy_data: {}
   caddy_config: {}
-  # wa_session: {}
+  wa_session: {}

@@ -112,14 +112,19 @@ jobs:
           # El token viaja por stdin, no por la línea de comandos.
           # La versión desplegada se GUARDA en .env ($TAG_VAR=<sha>): así un "docker compose up -d" manual
           # usa la misma imagen y no vuelve a una copia vieja de :latest (pasó el 2 de diciembre de 2026).
+          # Un solo despliegue a la vez EN EL VPS (candado con flock): la concurrencia de GitHub es por repo, y si backend y
+          # frontend se despliegan juntos, el "image prune" de uno borra capas que el otro está bajando
+          # ("lease does not exist", 4 de diciembre de 2026). El pull además reintenta 3 veces.
           printf '%s' "$TOKEN" | ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 "$USER_SSH@$HOST" \
-            "set -e; docker login ghcr.io -u '$ACTOR' --password-stdin >/dev/null || exit 1; \
-             cd '$DIR' || exit 1; \
+            "set -e; cd '$DIR' || exit 1; \
+             exec 9>.deploy.lock; echo 'Esperando a otros despliegues...'; flock -w 900 9 || { echo 'Otro despliegue no terminó en 15 min'; exit 1; }; \
+             docker login ghcr.io -u '$ACTOR' --password-stdin >/dev/null || exit 1; \
              if grep -q '^$TAG_VAR=' .env; then sed -i 's/^$TAG_VAR=.*/$TAG_VAR=$SHA/' .env; else printf '\n$TAG_VAR=$SHA\n' >> .env; fi; \
              grep -q '^$TAG_VAR=$SHA\$' .env || exit 1; \
              SVCS='$SERVICE'; for s in $ALSO; do if docker compose config --services | grep -qx \"\$s\"; then SVCS=\"\$SVCS \$s\"; fi; done; \
              echo \"Servicios: \$SVCS\"; \
-             docker compose pull \$SVCS && \
+             ok=0; for i in 1 2 3; do if docker compose pull \$SVCS; then ok=1; break; fi; echo \"Pull falló (intento \$i), reintentando...\"; sleep 10; done; \
+             [ \$ok = 1 ] || exit 1; \
              docker compose up -d --remove-orphans \$SVCS caddy && \
              docker image prune -f >/dev/null"
 

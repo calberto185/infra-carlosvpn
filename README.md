@@ -71,4 +71,47 @@ Configuración (una vez):
 - **DNS**: registros A `mivpn.carlosvm.me` y `mivpn.carlosvm.xyz` → IP del VPS. Caddy saca los dos certificados solo.
 - **Acceso**: el cliente pide en el bot *🌐 Mi área web*; recibe un enlace de un solo uso (30 min) para crear su contraseña. Después entra con su correo, @usuario o ID de Telegram + contraseña. En un dispositivo nuevo se le pide además un código de 6 dígitos que llega por Telegram.
 - **Seguridad**: bloqueo 15 min tras 5 intentos fallidos, sesión de 2 h sin uso (máx. 7 días), cookies HttpOnly/Secure/SameSite=Strict, aviso por Telegram de cada ingreso y cambio de contraseña. En este dominio solo existe `/api/portal/*`; el resto de la API devuelve 404.
+- **Registro desde la web** (`/registro`): nombre, correo, país, idioma y contraseña; la cuenta se crea solo al confirmar el código que llega al correo. Si el correo ya es de un cliente, se le pone esa contraseña (no se duplica). «Olvidé mi contraseña» (`/recuperar`) usa lo mismo. **Necesita SMTP** (`SMTP_HOST`, `SMTP_FROM`…); sin SMTP solo se ofrece «Regístrate con Telegram» (`TELEGRAM_BOT_URL`, abre el bot con `/start web`).
+- **Desde el panel**: al crear un cliente (casilla marcada por defecto) o en su ficha → «🔐 Gestionar acceso web»: clave temporal (generada o escrita) o enlace de 24 h, enviada por Telegram, WhatsApp y/o correo. La clave se muestra una sola vez y se borra de la cola al entregarse; el cliente debe cambiarla al entrar.
+- **Código de dispositivo nuevo**: por Telegram; si no tiene Telegram, por correo; si no tiene ninguno, entra solo con la contraseña.
 - **Si bloquean el principal**: en `.env` pon `PORTAL_URL=https://mivpn.carlosvm.xyz` y ejecuta `docker compose up -d backend bot-telegram`. Los enlaces nuevos salen con el respaldo; la cuenta y la contraseña son las mismas.
+
+## Tienda pública — https://vpnshop.carlosvm.me
+
+- **DNS**: registros A `vpnshop.carlosvm.me` y `vpnshop.carlosvm.xyz` → IP del VPS. En `.env`: `SHOP_FALLBACK_DOMAIN=vpnshop.carlosvm.xyz`.
+- **Qué hace**: muestra los planes **visibles y activos** con el precio del país (Planes → precio por país) y las formas de pago de ese país (Métodos de pago). El país se detecta por la zona horaria del dispositivo (o la cabecera `CF-IPCountry` si hay Cloudflare) y se puede cambiar. Solo aparecen los países con método de pago y plan con precio.
+- **Compra**: carrito → «Continuar al pago» → área de clientes del mismo dominio (`mivpn…/comprar`). Si no tiene cuenta, entra o se registra y vuelve a su compra. Elige «VPN nueva» o «renovar una suya» y el método; ve los datos de pago y sube su comprobante (JPG/PNG/WEBP o PDF, máx. 5 MB; se valida el contenido real). Las pasarelas cripto se confirman solas.
+- **Avisos al admin** al subir el comprobante: panel (aviso en pantalla y contador en Pagos, en tiempo real), Telegram (con la imagen o el PDF y los botones Confirmar / Rechazar), correo (`ADMIN_EMAIL`, con el comprobante adjunto) y WhatsApp (`ADMIN_WHATSAPP`; sale al instante con `CALLMEBOT_APIKEY`, o lo entrega el bot de WhatsApp cuando exista).
+- **Alta**: al confirmar el pago (panel o Telegram) se crea o renueva la VPN y el cliente lo ve al momento en su pedido y en «Mi VPN».
+- Los comprobantes se guardan en MongoDB (colección `payment_files`, 3 últimos por orden): entran en las copias de seguridad.
+- **Ajustes de la tienda** (panel → Tienda, permiso «Tienda»): marca, modo claro/oscuro, colores, bordes, fuente (o una propia .woff2), logo, favicon, imagen para compartir, idiomas activos y el de por defecto, cualquier texto de la tienda por idioma, título/descripción/palabras clave (SEO y vista previa en Telegram/WhatsApp), secciones visibles y qué planes salen, en qué orden y con qué etiqueta. Nombre, descripción, características y precios por país de cada plan se editan en Planes.
+- Las páginas de la tienda pasan por el backend (`/api/shop/html`), que pone título, idioma y metadatos antes de enviarlas; los archivos (js, css, imágenes) van directo al contenedor frontend.
+
+## IP flotante de entrada del VPS principal — `panel/ip-flotante.sh`
+
+Los dominios principales (`vpn`, `mivpn`, `vpnshop`, `panelvpn` .carlosvm.me) apuntan a una **IP flotante** de UpCloud; los de respaldo (`.xyz`, `extra.*`) y `service.carlosvm.me` se quedan en la IP principal `94.237.115.71`. Si Rusia bloquea una, la otra sigue funcionando. Lo que el servidor envía hacia fuera (Brevo, Telegram) sale siempre por la IP principal.
+
+- Copiar al VPS: `scp -i ~/.ssh/carlosvpn_deploy infra/panel/ip-flotante.sh deploy@94.237.115.71:/opt/carlosvpn/` y en el VPS `sudo install -m 755 /opt/carlosvpn/ip-flotante.sh /usr/local/sbin/ip-flotante`.
+- Primera vez: `sudo ip-flotante agregar <IP>` (crea `/etc/carlosvpn/ip-flotante.conf`; ahí va `GODADDY_TOKEN`, un Personal Access Token de GoDaddy con permiso de DNS).
+- **Si bloquean la IP flotante**: crear otra en UpCloud (Network → Floating IPs) asignada a este servidor y `sudo ip-flotante cambiar <IP_NUEVA>` (configura, prueba las webs y cambia el DNS). Horas después: `sudo ip-flotante quitar <IP_VIEJA>` y liberarla en UpCloud.
+- `sudo ip-flotante estado` muestra las IPs, a dónde apunta cada dominio y si las webs responden.
+- No usar `nodos/salida-ip.sh` en este VPS: es para los nodos (cambia la IP de salida).
+- Las IPs se ponen con `ip addr` y las mantiene el timer `carlosvpn-ip-flotante` (al arrancar y cada 2 min). No se usa netplan: en este VPS la interfaz la gestiona un archivo de red de dracut y un archivo de netplan extra no se aplica.
+
+## Bot de WhatsApp (servicio `bot-whatsapp`)
+
+Usa la misma imagen que el backend y se despliega con él. Todo se configura en el panel → **WhatsApp**
+(nada de claves en el `.env`; las de Meta se guardan cifradas con `ENCRYPTION_KEY`):
+
+- **WhatsApp vinculado (QR)**: activa el bot, elige el modo QR, guarda, y escanea el QR que aparece en el panel con el
+  teléfono del bot (WhatsApp → Dispositivos vinculados). La sesión queda en el volumen `wa_session`.
+  Usa un número dedicado; WhatsApp puede bloquear números que envían en masa.
+- **API oficial de Meta**: pon Phone number ID, token permanente y App secret. En Meta, webhook =
+  `https://vpn.carlosvm.me/api/webhooks/whatsapp` con el token de verificación que muestra el panel (campo `messages`).
+  Para avisos fuera de las 24 h crea una plantilla de Utilidad con una sola variable `{{1}}`.
+
+Números de admin: en el panel (y/o `ADMIN_WHATSAPP` en `.env`). Reciben los pagos con su comprobante y pueden
+confirmar/rechazar, buscar clientes y chatear, igual que en Telegram. En WhatsApp las opciones se eligen respondiendo
+con el número (en una conversación de soporte, con `#número`).
+
+Primera vez en el VPS (el servicio es nuevo): `docker compose up -d bot-whatsapp` y `docker compose logs -f bot-whatsapp`.
