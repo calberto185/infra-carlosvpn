@@ -115,3 +115,24 @@ confirmar/rechazar, buscar clientes y chatear, igual que en Telegram. En WhatsAp
 con el número (en una conversación de soporte, con `#número`).
 
 Primera vez en el VPS (el servicio es nuevo): `docker compose up -d bot-whatsapp` y `docker compose logs -f bot-whatsapp`.
+
+## Telegram y correo desde el panel
+
+Panel → **Telegram**: token de @BotFather, IDs de los admins y enlace público del bot. Panel → **Correo**: servidor
+SMTP, puerto, seguridad, usuario, contraseña, remitente y correos de los admins. Lo del panel tiene prioridad; cada campo
+vacío usa el `.env` (por eso nada se rompe al migrar). Token y contraseña SMTP se guardan cifrados y no se vuelven a
+mostrar. Al cambiar el token, el bot de Telegram se reinicia solo. Una vez que funcione desde el panel puedes borrar
+`TELEGRAM_BOT_TOKEN`, `SMTP_PASS`, etc. del `.env`.
+
+## Estado del sistema (vigilancia) y agenda
+
+Panel → **Estado del sistema**: cada 5 min el backend revisa paneles Remnawave y nodos, bots de Telegram/WhatsApp,
+correo y colas de avisos, la copia de seguridad (backup.sh avisa al terminar), el disco y los certificados HTTPS
+(preguntando a Caddy por la red interna). Si algo falla avisa a los admins (Telegram, WhatsApp y correo), repite cada
+6 h mientras siga y avisa cuando se resuelve. Si el VPS entero se cae no puede avisar: para eso, un monitor gratis en
+UptimeRobot a `https://vpn.carlosvm.me/health`.
+
+Panel → **Agenda**: renovaciones y tareas con aviso N días antes por los mismos canales. Trae cargado lo pendiente
+(token de GoDaddy y clave de Brevo el 5-12-2027, pruebas desde Rusia, etc.).
+
+`backup.sh` cambió (avisa a la vigilancia): cópialo al VPS con `install -m 755 -o deploy -g deploy backup.sh /opt/carlosvpn/`.

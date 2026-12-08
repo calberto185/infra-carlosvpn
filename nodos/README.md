@@ -43,3 +43,38 @@ Se probó en una red simulada con espacios de nombres de Linux:
 - `cambiar` y `quitar` funcionan.
 
 **Falta:** probarlo en un servidor real de UpCloud con una Floating IP.
+
+---
+
+# Nodos — rotación automática de IPs (`rotar-ip.sh`)
+
+Requiere `salida-ip.sh` ya instalado. Hace dos cosas solo, con la API de UpCloud:
+
+- **Salida, a diario** (entre 00:30 y 02:00 UTC, de madrugada en Rusia): pide una IP flotante **nueva**, la asigna a este servidor, cambia la salida (`carlosvpn-salida-ip cambiar`, que primero comprueba que funciona) y **libera** la vieja. Los clientes no notan nada.
+- **Entrada, solo si se bloquea**: cada 30 min revisa desde nodos rusos de check-host.net que el puerto 443 de la entrada responde. Si dos revisiones seguidas fallan desde Rusia (y desde fuera sí responde), pide otra IP flotante, la pone como nueva entrada, comprueba que el nodo responde por ella y pide al backend que cambie el DNS de su subdominio. La entrada vieja sigue unas horas (`HORAS_ENTRADA_VIEJA`) y luego se libera (la IP principal del servidor nunca se libera).
+- Nunca reutiliza una IP que ya pasó por el nodo (`/etc/carlosvpn/ips-usadas`).
+- Avisa al panel de cada evento; los bloqueos y fallos te llegan por Telegram/WhatsApp/correo.
+
+## Pasos (una vez por nodo)
+
+1. **UpCloud → People → Create subaccount** (solo API, acceso solo a este servidor) → en esa subcuenta crea un **API token** con *Allowed IP* = la IP **principal** del nodo. (El script llama a UpCloud por la IP principal, aunque la salida esté activa.) Si la subcuenta no puede crear IPs flotantes, usa un token de la cuenta principal, igualmente limitado a la IP del nodo.
+2. **Panel → 🔁 Rotación de IPs**: pega una vez el token de GoDaddy (queda cifrado en el backend) y **Agregar nodo** con su subdominio (p. ej. `srv-finland-16` · `carlosvm.me`). Copia la clave que aparece (se muestra una sola vez).
+3. En tu Mac:
+   ```
+   scp infra/nodos/rotar-ip.sh root@<IP_NODO>:/root/
+   ssh root@<IP_NODO> 'bash /root/rotar-ip.sh instalar'
+   ssh root@<IP_NODO>
+   nano /etc/carlosvpn/rotar-ip.conf      # UPCLOUD_TOKEN=…  NODE_KEY=…
+   carlosvpn-rotar-ip probar               # UpCloud OK, IPs, y respuesta del backend
+   carlosvpn-rotar-ip salida               # primera rotación a mano para verla funcionar
+   ```
+4. Comprueba desde un cliente con el VPN encendido que `ifconfig.me` muestra la IP nueva de salida.
+
+## Operación
+
+- `carlosvpn-rotar-ip estado`: IPs, próximas ejecuciones y últimos registros.
+- `carlosvpn-rotar-ip entrada`: cambiar la entrada ahora (p. ej. si los clientes reportan caída y check-host no lo ve).
+- `CAMBIAR_ENTRADA=0` en la conf: solo avisa del bloqueo, no cambia la entrada.
+- `ROTAR_SALIDA=0`: pausa la rotación diaria.
+- Costo: UpCloud cobra las IPs flotantes por hora; al liberar la vieja, cada nodo mantiene 1 de salida (+1 de entrada si se cambió).
+- **Probar Hysteria2 (UDP) después del primer cambio de entrada**: debe responder por la IP flotante nueva. Si no, revisa el nodo antes de dejar `CAMBIAR_ENTRADA=1`.
