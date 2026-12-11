@@ -79,9 +79,10 @@ bypass_api() {
 up() { # up METODO RUTA [JSON]  → imprime el cuerpo; falla si el código no es 2xx
   local m=$1 p=$2 d=${3:-} out code
   bypass_api
-  out=$(curl -sS --max-time 30 -X "$m" "$API$p" -H "Authorization: Bearer $UPCLOUD_TOKEN" -H "Content-Type: application/json" ${d:+--data "$d"} -w '\n%{http_code}') || return 1
+  # -4: siempre por IPv4 (si el nodo tiene IPv6, curl la preferiría y UpCloud la rechazaría: el token solo permite la IPv4 principal).
+  out=$(curl -4 -sS --max-time 30 -X "$m" "$API$p" -H "Authorization: Bearer $UPCLOUD_TOKEN" -H "Content-Type: application/json" ${d:+--data "$d"} -w '\n%{http_code}') || return 1
   code=${out##*$'\n'}; out=${out%$'\n'*}
-  [[ $code =~ ^2 ]] || { echo "$out" >&2; return 1; }
+  [[ $code =~ ^2 ]] || { echo "$out" >&2; [[ $out == *UNAUTHORIZED_ADDRESS* ]] && echo "[rotar-ip] UpCloud ve otra IP de origen: el token debe permitir la IP principal de ESTE nodo ($(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p'))" >&2; return 1; }
   printf '%s' "$out"
 }
 pyj() { python3 -c "import json,sys; d=json.load(sys.stdin); $1"; }
@@ -101,18 +102,39 @@ usada() { grep -qx "$1" "$USED" 2>/dev/null; }
 marcar_usada() { mkdir -p "$CONF_DIR"; grep -qx "$1" "$USED" 2>/dev/null || echo "$1" >> "$USED"; }
 
 # Pide una IP flotante nueva (nunca una ya usada) y la asigna a este servidor. Imprime la IP.
+# nueva_flotante [IP...] → además evita el mismo rango /24 que esas IPs (la entrada y la salida no deben compartir rango:
+# si Rusia bloquea por rango, caerían juntas). Si UpCloud solo ofrece ese rango, se usa igual y se avisa.
+rango() { echo "${1%.*}"; }
+# (Dentro de esta función los mensajes van a stderr: lo que imprime en stdout es solo la IP.)
 nueva_flotante() {
-  local i ipn
-  for i in 1 2 3 4; do
+  local i ipn evitar="" x ultima=""
+  for x in "$@"; do [ -n "$x" ] && evitar+=" $(rango "$x")"; done
+  for i in 1 2 3 4 5 6 7 8; do
     ipn=$(up POST /ip_address "{\"ip_address\":{\"family\":\"IPv4\",\"floating\":\"yes\",\"zone\":\"$ZONE\"}}" | pyj "print(d['ip_address']['address'])") || die "UpCloud no creó la IP flotante (¿saldo o límite de IPs?)"
-    if usada "$ipn"; then log "UpCloud devolvió $ipn, que ya se usó: se libera y se pide otra"; up DELETE "/ip_address/$ipn" >/dev/null || true; continue; fi
+    if usada "$ipn"; then log "UpCloud devolvió $ipn, que ya se usó: se libera y se pide otra" >&2; up DELETE "/ip_address/$ipn" >/dev/null || true; continue; fi
+    if [[ " $evitar " == *" $(rango "$ipn") "* ]] && [ "$i" -lt 8 ]; then
+      log "UpCloud devolvió $ipn, en el mismo rango $(rango "$ipn").x que la entrada/salida: se devuelve y se pide otra" >&2
+      up DELETE "/ip_address/$ipn" >/dev/null || true; sleep 2; continue
+    fi
+    if [[ " $evitar " == *" $(rango "$ipn") "* ]]; then
+      log "AVISO: UpCloud solo ofrece IPs del rango $(rango "$ipn").x en $ZONE; se usa $ipn aunque comparte rango" >&2
+      evento same_range "La IP $ipn comparte el rango $(rango "$ipn").x con la entrada/salida (la zona $ZONE no ofreció otro)"
+    fi
     up PATCH "/ip_address/$ipn" "{\"ip_address\":{\"mac\":\"$MAC\"}}" >/dev/null || { up DELETE "/ip_address/$ipn" >/dev/null || true; die "no se pudo asignar $ipn a este servidor"; }
     sleep 5; echo "$ipn"; return 0
   done
   die "UpCloud solo devolvió IPs ya usadas; inténtalo más tarde"
 }
-liberar() { local ipx=$1; [ "$ipx" != "$MAIN_IP" ] || die "no se libera la IP principal del servidor"
-  up DELETE "/ip_address/$ipx" >/dev/null && log "liberada en UpCloud: $ipx" || log "no se pudo liberar $ipx (revísalo en el panel de UpCloud)"; marcar_usada "$ipx"; }
+# UpCloud no deja borrar una IP flotante mientras está asignada a un servidor encendido (SERVER_STATE_ILLEGAL):
+# primero se desasigna (mac vacía) y luego se borra. Se reintenta unos segundos mientras UpCloud aplica el cambio.
+liberar() { local ipx=$1 i; [ "$ipx" != "$MAIN_IP" ] || die "no se libera la IP principal del servidor"
+  ip addr del "$ipx/32" dev "$IFACE" 2>/dev/null || true
+  up PATCH "/ip_address/$ipx" '{"ip_address":{"mac":""}}' >/dev/null 2>&1 || true
+  for i in 1 2 3 4 5 6; do
+    if up DELETE "/ip_address/$ipx" >/dev/null 2>&1; then log "liberada en UpCloud: $ipx"; marcar_usada "$ipx"; return 0; fi
+    sleep 5
+  done
+  log "no se pudo liberar $ipx (revísalo en el panel de UpCloud: Network → Floating IPs)"; marcar_usada "$ipx"; }
 
 # ---- Aviso al backend ----
 evento() { # evento TIPO DETALLE
@@ -129,7 +151,7 @@ cmd_salida() {
   command -v carlosvpn-salida-ip >/dev/null || die "salida-ip.sh no está instalado en este nodo"
   [ -n "$SALIDA_IP" ] || die "este nodo aún no tiene IP de salida (instala salida-ip.sh primero)"
   local vieja=$SALIDA_IP nueva
-  nueva=$(nueva_flotante)
+  nueva=$(nueva_flotante "$ENTRADA_ACTUAL" "$MAIN_IP")
   log "salida: $vieja → $nueva"
   if ! carlosvpn-salida-ip cambiar "$nueva"; then
     up PATCH "/ip_address/$nueva" '{"ip_address":{"mac":""}}' >/dev/null || true; up DELETE "/ip_address/$nueva" >/dev/null || true
@@ -207,7 +229,7 @@ cmd_entrada_interno() {
   local fqdn vieja=$ENTRADA_ACTUAL nueva
   fqdn=$(dominio_nodo) || true
   [ -n "$fqdn" ] || die "el backend no devolvió el subdominio de este nodo (¿NODE_KEY correcta? ¿subdominio puesto en el panel?)"
-  nueva=$(nueva_flotante)
+  nueva=$(nueva_flotante "${SALIDA_IP:-}")
   ip addr add "$nueva/32" dev "$IFACE" 2>/dev/null || true
   # ¿Responde el nodo por la IP nueva? (la web señuelo del propio dominio por 443)
   if ! curl -sk --max-time 10 --resolve "$fqdn:${PUERTO:-443}:$nueva" "https://$fqdn:${PUERTO:-443}/" -o /dev/null; then
