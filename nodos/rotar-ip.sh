@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # ============================================================================
-# Carlos VPN — Rotación automática de IPs flotantes de UpCloud en un nodo
+# Carlos VPN — Rotación automática de IPs flotantes en un nodo (UpCloud o Cherry Servers)
 # ----------------------------------------------------------------------------
-# SALIDA (la IP que ven las apps rusas, ver salida-ip.sh): cada día se pide a UpCloud
+# SALIDA (la IP que ven las apps rusas, ver salida-ip.sh): cada día se pide al proveedor
 #   una IP flotante NUEVA, se asigna a este servidor, se cambia la salida a ella
 #   (carlosvpn-salida-ip cambiar, que primero comprueba que funciona) y se LIBERA la vieja.
 #   Los clientes no notan nada: no cambia el DNS ni su enlace.
@@ -14,25 +14,26 @@
 #
 # Uso (como root):
 #   carlosvpn-rotar-ip instalar          configuración + temporizadores (la 1ª vez)
-#   carlosvpn-rotar-ip probar            comprueba el token de UpCloud y el backend
+#   carlosvpn-rotar-ip probar            comprueba el token del proveedor y el backend
 #   carlosvpn-rotar-ip estado            IPs actuales, próximas ejecuciones y últimos eventos
 #   carlosvpn-rotar-ip salida            rota la IP de salida ahora
 #   carlosvpn-rotar-ip revisar           revisa la entrada desde Rusia (y la cambia si está bloqueada)
 #   carlosvpn-rotar-ip entrada           cambia la IP de entrada ahora (aunque no esté bloqueada)
-#   carlosvpn-rotar-ip liberar <IP>      libera en UpCloud una IP de este servidor que ya no se usa
+#   carlosvpn-rotar-ip liberar <IP>      libera en el proveedor una IP de este servidor que ya no se usa
 #
 # Configuración: /etc/carlosvpn/rotar-ip.conf (chmod 600). Nunca compartas el token.
+# Proveedor: PROVEEDOR=upcloud (UPCLOUD_TOKEN) o PROVEEDOR=cherry (CHERRY_TOKEN). Si falta PROVEEDOR,
+#   se usa cherry cuando hay CHERRY_TOKEN y upcloud en otro caso (las confs de UpCloud anteriores siguen igual).
 # Requiere: salida-ip.sh instalado (carlosvpn-salida-ip), curl y python3.
 # ============================================================================
 set -euo pipefail
 
-CONF_DIR=/etc/carlosvpn
+CONF_DIR=${CARLOSVPN_CONF_DIR:-/etc/carlosvpn}   # (la variable solo se usa en pruebas)
 CONF="$CONF_DIR/rotar-ip.conf"
 USED="$CONF_DIR/ips-usadas"            # IPs que ya pasaron por este nodo: nunca se reutilizan
 ENTRY_LIST="$CONF_DIR/entrada-ips"     # IPs de entrada extra (flotantes) puestas por este script
 BLOCK_STATE="$CONF_DIR/entrada-bloqueo"
 INSTALL_PATH=/usr/local/sbin/carlosvpn-rotar-ip
-API=https://api.upcloud.com/1.3
 UNIT=carlosvpn-rotar-ip
 
 log() { echo "[rotar-ip] $*"; command -v logger >/dev/null 2>&1 && logger -t carlosvpn-rotar-ip -- "$*" || true; }
@@ -45,9 +46,17 @@ crear_conf() {
   mkdir -p "$CONF_DIR"; umask 077
   cat > "$CONF" <<'CFG'
 # Carlos VPN — rotación de IPs flotantes (rotar-ip.sh). Archivo privado (chmod 600).
-# Token de la API de UpCloud (ucat_…). Créalo en una SUBCUENTA que solo tenga acceso a este servidor,
+# Proveedor del servidor: upcloud o cherry.
+PROVEEDOR=
+# UpCloud: token de la API (ucat_…). Créalo en una SUBCUENTA que solo tenga acceso a este servidor,
 # con "IP permitida" = la IP PRINCIPAL de este nodo (el script llama a UpCloud por ella). Nunca lo compartas.
 UPCLOUD_TOKEN=
+# Cherry Servers: API key (portal → icono de usuario → API keys). Nunca la compartas.
+CHERRY_TOKEN=
+# Cherry: número del servidor (sale en la URL/página del servidor en el portal). Vacío = se busca solo por la IP.
+CHERRY_SERVER_ID=
+# Cherry: número del proyecto. Vacío = se toma del servidor.
+CHERRY_PROJECT_ID=
 # Backend: URL del panel y la clave de ESTE nodo (Panel → Rotación de IPs → Agregar nodo).
 PANEL_URL=https://panelvpn.carlosvm.me
 NODE_KEY=
@@ -65,14 +74,30 @@ CFG
   chmod 600 "$CONF"
 }
 cargar_conf() { [ -f "$CONF" ] || die "no hay configuración: ejecuta '$0 instalar'"; # shellcheck disable=SC1090
-  . "$CONF"; [ -n "${UPCLOUD_TOKEN:-}" ] || die "falta UPCLOUD_TOKEN en $CONF"; }
+  . "$CONF"; proveedor; }
 
-# ---- API de UpCloud ----
+# ---- Proveedor: UpCloud o Cherry Servers ----
+# Todas las llamadas al proveedor pasan por estas funciones; el resto del script no sabe cuál es.
+#   flot_crear              pide una IPv4 flotante en la zona/región de este servidor (sin asignarla) → imprime la IP
+#   flot_asignar IP         la asigna a este servidor (el proveedor enruta su tráfico hacia aquí)
+#   flot_desasignar IP      la quita de este servidor
+#   flot_borrar IP          la devuelve al proveedor (deja de cobrarse)
+proveedor() {
+  PROV=${PROVEEDOR:-}
+  [ -n "$PROV" ] || { if [ -n "${CHERRY_TOKEN:-}" ]; then PROV=cherry; else PROV=upcloud; fi; }
+  case "$PROV" in
+    upcloud) NOMBRE_PROV=UpCloud; API=https://api.upcloud.com/1.3;      API_HOST=api.upcloud.com;      TOKEN=${UPCLOUD_TOKEN:-}; VAR_TOKEN=UPCLOUD_TOKEN ;;
+    cherry)  NOMBRE_PROV=Cherry;  API=https://api.cherryservers.com/v1; API_HOST=api.cherryservers.com; TOKEN=${CHERRY_TOKEN:-};  VAR_TOKEN=CHERRY_TOKEN ;;
+    *) die "PROVEEDOR desconocido en $CONF: '$PROV' (usa upcloud o cherry)" ;;
+  esac
+  [ -n "$TOKEN" ] || die "falta $VAR_TOKEN en $CONF"
+}
+
 # Con salida-ip.sh activo, todo lo que sale del nodo usa la IP de salida (que cambia a diario). Para que el token
-# de UpCloud pueda limitarse a la IP PRINCIPAL del nodo, las llamadas a la API salen por ella (excepción en el SNAT).
+# pueda limitarse a la IP PRINCIPAL del nodo (UpCloud lo exige), las llamadas a la API salen por ella (excepción en el SNAT).
 bypass_api() {
   command -v iptables >/dev/null && iptables -t nat -L CVPN_SALIDA -n >/dev/null 2>&1 || return 0
-  local a; for a in $(getent ahostsv4 api.upcloud.com | awk '{print $1}' | sort -u); do
+  local a; for a in $(getent ahostsv4 "$API_HOST" | awk '{print $1}' | sort -u); do
     iptables -t nat -C CVPN_SALIDA -d "$a" -j RETURN 2>/dev/null || iptables -t nat -I CVPN_SALIDA 1 -d "$a" -j RETURN
   done
 }
@@ -80,61 +105,130 @@ up() { # up METODO RUTA [JSON]  → imprime el cuerpo; falla si el código no es
   local m=$1 p=$2 d=${3:-} out code
   bypass_api
   # -4: siempre por IPv4 (si el nodo tiene IPv6, curl la preferiría y UpCloud la rechazaría: el token solo permite la IPv4 principal).
-  out=$(curl -4 -sS --max-time 30 -X "$m" "$API$p" -H "Authorization: Bearer $UPCLOUD_TOKEN" -H "Content-Type: application/json" ${d:+--data "$d"} -w '\n%{http_code}') || return 1
+  out=$(curl -4 -sS --max-time 30 -X "$m" "$API$p" -H "Authorization: Bearer $TOKEN" -H "Accept: application/json" -H "Content-Type: application/json" ${d:+--data "$d"} -w '\n%{http_code}') || return 1
   code=${out##*$'\n'}; out=${out%$'\n'*}
-  [[ $code =~ ^2 ]] || { echo "$out" >&2; [[ $out == *UNAUTHORIZED_ADDRESS* ]] && echo "[rotar-ip] UpCloud ve otra IP de origen: el token debe permitir la IP principal de ESTE nodo ($(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p'))" >&2; return 1; }
+  [[ $code =~ ^2 ]] || { echo "[$NOMBRE_PROV $m $p → HTTP $code] $out" >&2; [[ $out == *UNAUTHORIZED_ADDRESS* ]] && echo "[rotar-ip] UpCloud ve otra IP de origen: el token debe permitir la IP principal de ESTE nodo ($(ip -4 route get 1.1.1.1 2>/dev/null | sed -n 's/.* src \([^ ]*\).*/\1/p'))" >&2; return 1; }
   printf '%s' "$out"
 }
 pyj() { python3 -c "import json,sys; d=json.load(sys.stdin); $1"; }
 
-# Datos de este servidor según UpCloud: UUID, MAC de la interfaz pública, zona, IP principal y sus flotantes.
+# Datos de este servidor: id, zona/región, IP principal y sus IPs flotantes (FLOATING, sin la principal).
 cargar_servidor() {
   local r; r=$(ip -4 route get 1.1.1.1 2>/dev/null | head -1) || true
   IFACE=$(sed -n 's/.* dev \([^ ]*\).*/\1/p' <<<"$r")
   MAIN_IP=$(ip -4 -o addr show dev "$IFACE" | awk '{print $4}' | cut -d/ -f1 | head -1)
   [ -n "$IFACE" ] && [ -n "$MAIN_IP" ] || die "no pude detectar la interfaz pública"
+  MAC=""; PROJECT=""
+  case "$PROV" in upcloud) upcloud_cargar ;; cherry) cherry_cargar ;; esac
+}
+
+# -- UpCloud --
+upcloud_cargar() {
   local all; all=$(up GET /ip_address) || die "UpCloud rechazó el token (o no hay conexión con api.upcloud.com)"
   read -r SERVER MAC ZONE < <(pyj "a=[x for x in d['ip_addresses']['ip_address'] if x.get('address')=='$MAIN_IP']; x=a[0] if a else {}; print(x.get('server','-'), x.get('mac','-'), x.get('zone','-'))" <<<"$all")
   [ "$SERVER" != "-" ] || die "la IP $MAIN_IP no aparece en esta cuenta de UpCloud (¿token de otra cuenta o subcuenta sin acceso a este servidor?)"
-  FLOATING=$(pyj "print(' '.join(x['address'] for x in d['ip_addresses']['ip_address'] if x.get('server')=='$SERVER' and x.get('floating')=='yes' and x.get('family')=='IPv4'))" <<<"$all")
+  FLOATING=$(pyj "print(' '.join(x['address'] for x in d['ip_addresses']['ip_address'] if x.get('server')=='$SERVER' and x.get('floating')=='yes' and x.get('family')=='IPv4' and x.get('address')!='$MAIN_IP'))" <<<"$all")
 }
+
+# -- Cherry Servers --
+# En Cherry la IP principal de un VPS también es "flotante" y no tiene puerta de enlace: las flotantes extra se
+# asignan al servidor (targeted_to) y se ponen como /32 en la interfaz (eso lo hace salida-ip.sh / este script).
+# Las IPs se manejan por su id: se busca en la lista de IPs del proyecto.
+# Ojo: con ?fields=… la API de Cherry no devuelve ip_addresses; por eso los servidores se piden completos.
+cherry_ips() { up GET "/projects/$PROJECT/ips?limit=500"; }
+cherry_id() { # cherry_id IP → id de esa IP en el proyecto
+  cherry_ips | pyj "a=[x['id'] for x in d if x.get('address')=='$1']
+print(a[0]) if a else sys.exit(1)"
+}
+cherry_buscar_servidor() { # sin CHERRY_SERVER_ID: busca en todos los proyectos el servidor que tiene MAIN_IP
+  local t p sid
+  for t in $(up GET /teams | pyj "print(' '.join(str(x['id']) for x in d))"); do
+    for p in $(up GET "/teams/$t/projects" | pyj "print(' '.join(str(x['id']) for x in d))"); do
+      sid=$(up GET "/projects/$p/servers" | pyj "a=[s['id'] for s in d if any(i.get('address')=='$MAIN_IP' for i in s.get('ip_addresses') or [])]
+print(a[0] if a else '')") || continue
+      [ -n "$sid" ] && { echo "$sid"; return 0; }
+    done
+  done
+  return 1
+}
+cherry_cargar() {
+  local sid=${CHERRY_SERVER_ID:-} srv ok
+  [ -n "$sid" ] || sid=$(cherry_buscar_servidor) || true
+  [ -n "$sid" ] || die "no encontré este servidor ($MAIN_IP) en Cherry: pon CHERRY_SERVER_ID en $CONF (el número del servidor en el portal) o revisa el token"
+  srv=$(up GET "/servers/$sid") || die "Cherry rechazó el token o no encuentra el servidor $sid"
+  read -r SERVER ZONE PROJECT ok < <(pyj "ips=d.get('ip_addresses') or []
+pid=(d.get('project') or {}).get('id') or next(((x.get('project') or {}).get('id') for x in ips if (x.get('project') or {}).get('id')), '') or '${CHERRY_PROJECT_ID:-}'
+print(d.get('id','-'), (d.get('region') or {}).get('slug') or '-', pid or '-', 'si' if any(x.get('address')=='$MAIN_IP' for x in ips) else 'no')" <<<"$srv")
+  [ "$ok" = si ] || die "el servidor $sid de Cherry no tiene la IP $MAIN_IP (¿CHERRY_SERVER_ID de otro servidor?)"
+  [ "$ZONE" != "-" ] || die "Cherry no devolvió la región del servidor $sid"
+  [ "$PROJECT" != "-" ] || die "Cherry no devolvió el proyecto del servidor $sid: pon CHERRY_PROJECT_ID en $CONF"
+  FLOATING=$(pyj "print(' '.join(x['address'] for x in (d.get('ip_addresses') or []) if (x.get('type') or '')=='floating-ip' and x.get('address_family',4)==4 and x.get('address')!='$MAIN_IP'))" <<<"$srv")
+}
+
+flot_crear() {
+  case "$PROV" in
+    upcloud) up POST /ip_address "{\"ip_address\":{\"family\":\"IPv4\",\"floating\":\"yes\",\"zone\":\"$ZONE\"}}" | pyj "print(d['ip_address']['address'])" ;;
+    cherry)  up POST "/projects/$PROJECT/ips" "{\"region\":\"$ZONE\"}" | pyj "print(d['address'])" ;;
+  esac
+}
+flot_asignar() {
+  case "$PROV" in
+    upcloud) up PATCH "/ip_address/$1" "{\"ip_address\":{\"mac\":\"$MAC\"}}" >/dev/null ;;
+    cherry)  local id; id=$(cherry_id "$1") || return 1; up PUT "/ips/$id" "{\"targeted_to\":$SERVER}" >/dev/null ;;
+  esac
+}
+flot_desasignar() {
+  case "$PROV" in
+    upcloud) up PATCH "/ip_address/$1" '{"ip_address":{"mac":""}}' >/dev/null ;;
+    cherry)  local id; id=$(cherry_id "$1") || return 1; up PUT "/ips/$id" '{"targeted_to":"0"}' >/dev/null ;;
+  esac
+}
+flot_borrar() {
+  case "$PROV" in
+    upcloud) up DELETE "/ip_address/$1" >/dev/null ;;
+    cherry)  local id; id=$(cherry_id "$1") || return 1; up DELETE "/ips/$id" >/dev/null ;;
+  esac
+}
+
 usada() { grep -qx "$1" "$USED" 2>/dev/null; }
 marcar_usada() { mkdir -p "$CONF_DIR"; grep -qx "$1" "$USED" 2>/dev/null || echo "$1" >> "$USED"; }
 
 # Pide una IP flotante nueva (nunca una ya usada) y la asigna a este servidor. Imprime la IP.
 # nueva_flotante [IP...] → además evita el mismo rango /24 que esas IPs (la entrada y la salida no deben compartir rango:
-# si Rusia bloquea por rango, caerían juntas). Si UpCloud solo ofrece ese rango, se usa igual y se avisa.
+# si Rusia bloquea por rango, caerían juntas). Si el proveedor solo ofrece ese rango, se usa igual y se avisa.
 rango() { echo "${1%.*}"; }
 # (Dentro de esta función los mensajes van a stderr: lo que imprime en stdout es solo la IP.)
 nueva_flotante() {
-  local i ipn evitar="" x ultima=""
+  local i ipn evitar="" x
   for x in "$@"; do [ -n "$x" ] && evitar+=" $(rango "$x")"; done
   for i in 1 2 3 4 5 6 7 8; do
-    ipn=$(up POST /ip_address "{\"ip_address\":{\"family\":\"IPv4\",\"floating\":\"yes\",\"zone\":\"$ZONE\"}}" | pyj "print(d['ip_address']['address'])") || die "UpCloud no creó la IP flotante (¿saldo o límite de IPs?)"
-    if usada "$ipn"; then log "UpCloud devolvió $ipn, que ya se usó: se libera y se pide otra" >&2; up DELETE "/ip_address/$ipn" >/dev/null || true; continue; fi
+    ipn=$(flot_crear) && es_ipv4 "$ipn" || die "$NOMBRE_PROV no creó la IP flotante (¿saldo o límite de IPs?)"
+    # Defensa: si el proveedor devolviera una IP que este servidor ya tiene, no se toca (ni se borra).
+    if [[ " $MAIN_IP ${FLOATING:-} " == *" $ipn "* ]]; then log "$NOMBRE_PROV devolvió $ipn, que ya es de este servidor: se ignora" >&2; continue; fi
+    if usada "$ipn"; then log "$NOMBRE_PROV devolvió $ipn, que ya se usó: se libera y se pide otra" >&2; flot_borrar "$ipn" || true; continue; fi
     if [[ " $evitar " == *" $(rango "$ipn") "* ]] && [ "$i" -lt 8 ]; then
-      log "UpCloud devolvió $ipn, en el mismo rango $(rango "$ipn").x que la entrada/salida: se devuelve y se pide otra" >&2
-      up DELETE "/ip_address/$ipn" >/dev/null || true; sleep 2; continue
+      log "$NOMBRE_PROV devolvió $ipn, en el mismo rango $(rango "$ipn").x que la entrada/salida: se devuelve y se pide otra" >&2
+      flot_borrar "$ipn" || true; sleep 2; continue
     fi
     if [[ " $evitar " == *" $(rango "$ipn") "* ]]; then
-      log "AVISO: UpCloud solo ofrece IPs del rango $(rango "$ipn").x en $ZONE; se usa $ipn aunque comparte rango" >&2
+      log "AVISO: $NOMBRE_PROV solo ofrece IPs del rango $(rango "$ipn").x en $ZONE; se usa $ipn aunque comparte rango" >&2
       evento same_range "La IP $ipn comparte el rango $(rango "$ipn").x con la entrada/salida (la zona $ZONE no ofreció otro)"
     fi
-    up PATCH "/ip_address/$ipn" "{\"ip_address\":{\"mac\":\"$MAC\"}}" >/dev/null || { up DELETE "/ip_address/$ipn" >/dev/null || true; die "no se pudo asignar $ipn a este servidor"; }
+    flot_asignar "$ipn" || { flot_borrar "$ipn" || true; die "no se pudo asignar $ipn a este servidor"; }
     sleep 5; echo "$ipn"; return 0
   done
-  die "UpCloud solo devolvió IPs ya usadas; inténtalo más tarde"
+  die "$NOMBRE_PROV solo devolvió IPs ya usadas; inténtalo más tarde"
 }
-# UpCloud no deja borrar una IP flotante mientras está asignada a un servidor encendido (SERVER_STATE_ILLEGAL):
-# primero se desasigna (mac vacía) y luego se borra. Se reintenta unos segundos mientras UpCloud aplica el cambio.
+# Los proveedores no dejan borrar una IP flotante mientras está asignada (UpCloud: SERVER_STATE_ILLEGAL):
+# primero se desasigna y luego se borra. Se reintenta unos segundos mientras el proveedor aplica el cambio.
 liberar() { local ipx=$1 i; [ "$ipx" != "$MAIN_IP" ] || die "no se libera la IP principal del servidor"
   ip addr del "$ipx/32" dev "$IFACE" 2>/dev/null || true
-  up PATCH "/ip_address/$ipx" '{"ip_address":{"mac":""}}' >/dev/null 2>&1 || true
+  flot_desasignar "$ipx" 2>/dev/null || true
   for i in 1 2 3 4 5 6; do
-    if up DELETE "/ip_address/$ipx" >/dev/null 2>&1; then log "liberada en UpCloud: $ipx"; marcar_usada "$ipx"; return 0; fi
+    if flot_borrar "$ipx" 2>/dev/null; then log "liberada en $NOMBRE_PROV: $ipx"; marcar_usada "$ipx"; return 0; fi
     sleep 5
   done
-  log "no se pudo liberar $ipx (revísalo en el panel de UpCloud: Network → Floating IPs)"; marcar_usada "$ipx"; }
+  log "no se pudo liberar $ipx (revísalo en el panel de $NOMBRE_PROV: IPs flotantes)"; marcar_usada "$ipx"; }
 
 # ---- Aviso al backend ----
 evento() { # evento TIPO DETALLE
@@ -154,7 +248,7 @@ cmd_salida() {
   nueva=$(nueva_flotante "$ENTRADA_ACTUAL" "$MAIN_IP")
   log "salida: $vieja → $nueva"
   if ! carlosvpn-salida-ip cambiar "$nueva"; then
-    up PATCH "/ip_address/$nueva" '{"ip_address":{"mac":""}}' >/dev/null || true; up DELETE "/ip_address/$nueva" >/dev/null || true
+    flot_desasignar "$nueva" || true; flot_borrar "$nueva" || true
     SALIDA_IP=$vieja; evento exit_failed "La IP nueva $nueva no salió a internet; se mantiene $vieja"; die "la IP nueva no funcionó; se mantiene $vieja"
   fi
   SALIDA_IP=$nueva
@@ -233,7 +327,7 @@ cmd_entrada_interno() {
   ip addr add "$nueva/32" dev "$IFACE" 2>/dev/null || true
   # ¿Responde el nodo por la IP nueva? (la web señuelo del propio dominio por 443)
   if ! curl -sk --max-time 10 --resolve "$fqdn:${PUERTO:-443}:$nueva" "https://$fqdn:${PUERTO:-443}/" -o /dev/null; then
-    ip addr del "$nueva/32" dev "$IFACE" 2>/dev/null || true; up PATCH "/ip_address/$nueva" '{"ip_address":{"mac":""}}' >/dev/null || true; up DELETE "/ip_address/$nueva" >/dev/null || true
+    ip addr del "$nueva/32" dev "$IFACE" 2>/dev/null || true; flot_desasignar "$nueva" || true; flot_borrar "$nueva" || true
     evento entry_failed "La IP nueva $nueva no respondió en $fqdn:${PUERTO:-443}"; die "el nodo no responde por $nueva; no se cambió nada"
   fi
   echo "$nueva" >> "$ENTRY_LIST"; persistir_entradas
@@ -260,9 +354,13 @@ cmd_liberar() {
 
 cmd_probar() {
   requiere_root; requiere_cmds; cargar_conf; cargar_servidor; salida_actual; entrada_actual
-  echo "UpCloud: OK · servidor $SERVER · zona $ZONE · interfaz $IFACE ($MAC)"
+  echo "$NOMBRE_PROV: OK · servidor $SERVER · zona/región $ZONE${PROJECT:+ · proyecto $PROJECT} · interfaz $IFACE${MAC:+ ($MAC)}"
   echo "IP principal: $MAIN_IP · entrada: $ENTRADA_ACTUAL · salida: ${SALIDA_IP:-(sin salida-ip.sh)}"
   echo "Flotantes de este servidor: ${FLOATING:-ninguna}"
+  if [ "$PROV" = cherry ]; then # lo que necesita la rotación: encontrar cada IP por su id en la lista del proyecto
+    local n; n=$(cherry_ips | pyj "print(len(d))") || die "Cherry no devolvió la lista de IPs del proyecto $PROJECT"
+    echo "IPs del proyecto $PROJECT: $n · id de la salida: $( [ -n "${SALIDA_IP:-}" ] && cherry_id "$SALIDA_IP" >/dev/null && echo encontrado || echo 'NO encontrado')"
+  fi
   if [ -n "${NODE_KEY:-}" ]; then echo "Backend: $(curl -sS --max-time 15 -X POST "$PANEL_URL/api/node/ping" -H "X-Node-Key: $NODE_KEY" || echo 'sin respuesta')"; else echo "Backend: sin NODE_KEY (no habrá avisos ni cambio de DNS)"; fi
 }
 cmd_estado() {
@@ -273,7 +371,7 @@ cmd_estado() {
 cmd_instalar() {
   requiere_root; requiere_cmds
   install -m 755 "$(readlink -f "$0")" "$INSTALL_PATH"
-  [ -f "$CONF" ] || { crear_conf; echo "Rellena $CONF (UPCLOUD_TOKEN y NODE_KEY) y ejecuta: carlosvpn-rotar-ip probar"; }
+  [ -f "$CONF" ] || { crear_conf; echo "Rellena $CONF (PROVEEDOR, su token y NODE_KEY) y ejecuta: carlosvpn-rotar-ip probar"; }
   cat > /etc/systemd/system/$UNIT-salida.service <<UNITF
 [Unit]
 Description=Carlos VPN — rotar la IP de salida

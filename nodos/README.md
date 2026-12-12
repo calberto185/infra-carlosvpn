@@ -48,7 +48,7 @@ Se probó en una red simulada con espacios de nombres de Linux:
 
 # Nodos — rotación automática de IPs (`rotar-ip.sh`)
 
-Requiere `salida-ip.sh` ya instalado. Hace dos cosas solo, con la API de UpCloud:
+Requiere `salida-ip.sh` ya instalado. Funciona con **UpCloud** y con **Cherry Servers** (`PROVEEDOR=upcloud|cherry` en la conf). Hace dos cosas solo, con la API del proveedor:
 
 - **Salida, a diario** (entre 00:30 y 02:00 UTC, de madrugada en Rusia): pide una IP flotante **nueva**, la asigna a este servidor, cambia la salida (`carlosvpn-salida-ip cambiar`, que primero comprueba que funciona) y **libera** la vieja. Los clientes no notan nada.
 - **Entrada, solo si se bloquea**: cada 30 min revisa desde nodos rusos de check-host.net que el puerto 443 de la entrada responde. Si dos revisiones seguidas fallan desde Rusia (y desde fuera sí responde), pide otra IP flotante, la pone como nueva entrada, comprueba que el nodo responde por ella y pide al backend que cambie el DNS de su subdominio. La entrada vieja sigue unas horas (`HORAS_ENTRADA_VIEJA`) y luego se libera (la IP principal del servidor nunca se libera).
@@ -70,11 +70,25 @@ Requiere `salida-ip.sh` ya instalado. Hace dos cosas solo, con la API de UpCloud
    ```
 4. Comprueba desde un cliente con el VPN encendido que `ifconfig.me` muestra la IP nueva de salida.
 
+### Cherry Servers (en vez del paso 1)
+
+- En Cherry la IP principal del VPS ya es flotante y sin puerta de enlace; las flotantes extra se **asignan al servidor** (misma región y mismo proyecto) y se ponen como `/32` en `eth0`. El script hace las dos cosas.
+- **Portal de Cherry → icono de usuario → API keys** → crea una key. Va solo en `/etc/carlosvpn/rotar-ip.conf` del nodo (chmod 600); nunca la pegues en un chat.
+- En la conf:
+  ```
+  PROVEEDOR=cherry
+  CHERRY_TOKEN=…
+  CHERRY_SERVER_ID=1090648     # número del servidor en el portal (vacío = lo busca solo por la IP)
+  NODE_KEY=…
+  ```
+- `carlosvpn-rotar-ip probar` debe decir `Cherry: OK · servidor … · zona/región … · proyecto …` y listar la flotante de salida actual.
+- Cherry cobra las IPs flotantes por hora del **saldo prepagado**: si el saldo llega a 0 no se pueden crear IPs y la rotación falla (avisa y mantiene la salida actual).
+
 ## Operación
 
 - `carlosvpn-rotar-ip estado`: IPs, próximas ejecuciones y últimos registros.
 - `carlosvpn-rotar-ip entrada`: cambiar la entrada ahora (p. ej. si los clientes reportan caída y check-host no lo ve).
 - `CAMBIAR_ENTRADA=0` en la conf: solo avisa del bloqueo, no cambia la entrada.
 - `ROTAR_SALIDA=0`: pausa la rotación diaria.
-- Costo: UpCloud cobra las IPs flotantes por hora; al liberar la vieja, cada nodo mantiene 1 de salida (+1 de entrada si se cambió).
+- Costo: UpCloud y Cherry cobran las IPs flotantes por hora; al liberar la vieja, cada nodo mantiene 1 de salida (+1 de entrada si se cambió).
 - **Probar Hysteria2 (UDP) después del primer cambio de entrada**: debe responder por la IP flotante nueva. Si no, revisa el nodo antes de dejar `CAMBIAR_ENTRADA=1`.
